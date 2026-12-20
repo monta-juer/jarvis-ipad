@@ -587,7 +587,7 @@
     var items = (nx && nx.tabs && nx.tabs[newsKey]) || [];
     var raw = !items.length && rawCache[newsKey];
     if (raw) items = raw;
-    if (!items.length) { box.appendChild(el('div', 'empty', 'Важных новостей пока нет. Они появятся, когда компьютер будет в сети: он отбирает только то, что может двигать BTC, тенге и евро/доллар.')); return; }
+    if (!items.length) { box.appendChild(el('div', 'empty', (nx && nx.updated ? 'Важных новостей на этой неделе пока нет.' : 'Новости появятся после первой связи с компьютером. Дальше они хранятся здесь, и их можно читать без связи.'))); return; }
     if (raw) box.appendChild(el('div', 'empty rawnote', 'Компьютер не в сети: это обычные заголовки без отбора и стрелок.'));
     var lastDayN = '';
     items.forEach(function (n) {
@@ -605,6 +605,7 @@
   }
   // Без компьютера: обычные заголовки (без отбора и стрелок), пока своей копии нет.
   function rawFallback(k) {
+    return; // другой список без отбора не показываем: только копия, снятая с ПК
     if (k === 'ff' || (nx && nx.tabs && nx.tabs[k] && nx.tabs[k].length)) return;
     fetch('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(RAW[k])).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.items) return;
@@ -780,6 +781,7 @@
   }
 
   function renderModes(modes) {
+    if (modes && Object.keys(modes).length) lsSet('jmodes', JSON.stringify(modes));
     var key = JSON.stringify(Object.keys(modes || {}));
     if (key === modesKey) return;
     modesKey = key;
@@ -791,6 +793,7 @@
         b.type = 'button';
         b.textContent = (modes[k] && modes[k].title) || k;
         b.onclick = function () {
+          if (!online) { toast('Режим включается на компьютере: нужна связь с ним.', 3000); return; }
           b.className = 'run';
           apiJson('POST', '/api/mode', { mode: k }).then(function () { setTimeout(function () { b.className = ''; }, 1500); }, function () {});
         };
@@ -1323,7 +1326,66 @@
   }
 
   // ---------- отправка команд ----------
+
+  // ---------- без связи с ПК: задачи по тексту разбираем на самом устройстве ----------
+  var WDN = 'понедельник|вторник|сред[ауы]|четверг|пятниц[ауы]|суббот[ауы]|воскресень[ея]';
+  var MONN = 'январ[яь]|феврал[яь]|марта?|апрел[яь]|ма[яй]|июн[яь]|июл[яь]|август[а]?|сентябр[яь]|октябр[яь]|ноябр[яь]|декабр[яь]';
+  var DATE_RE = '(?:сегодня|завтра|послезавтра|(?:' + WDN + ')[а-я]*|\\d{1,2}\\s+(?:' + MONN + ')|\\d{1,2}[./]\\d{1,2}(?:[./]\\d{2,4})?)';
+  function dateOfWord(w) {
+    w = w.toLowerCase().replace(/^\s+|\s+$/g, '');
+    var td = today(), d;
+    if (w === 'сегодня') return td;
+    if (w === 'завтра') return addDays(td, 1);
+    if (w === 'послезавтра') return addDays(td, 2);
+    var wk = [['воскр', 0], ['понед', 1], ['вторн', 2], ['сред', 3], ['четв', 4], ['пятн', 5], ['субб', 6]], i;
+    for (i = 0; i < wk.length; i++) if (w.indexOf(wk[i][0]) === 0) {
+      var diff = (wk[i][1] - new Date().getDay() + 7) % 7; if (diff === 0) diff = 7;
+      return addDays(td, diff);
+    }
+    var m = /^(\d{1,2})\s+(\S+)$/.exec(w), day, mon = -1;
+    if (m) {
+      day = +m[1];
+      var names = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+      for (i = 0; i < 12; i++) if (m[2].indexOf(names[i]) === 0 || (i === 4 && /^ма[яй]/.test(m[2]))) mon = i;
+    } else {
+      m = /^(\d{1,2})[./](\d{1,2})/.exec(w);
+      if (!m) return '';
+      day = +m[1]; mon = +m[2] - 1;
+    }
+    if (mon < 0 || mon > 11 || day < 1 || day > 31) return '';
+    var y = new Date().getFullYear();
+    d = new Date(y, mon, day);
+    if (ymd(d) < td) d = new Date(y + 1, mon, day);
+    return ymd(d);
+  }
+  function offlineCmd(text) {
+    var low = text.toLowerCase();
+    if (/(какие|покажи|открой|список).*задач|мои задачи/.test(low)) { openSec('tasks'); return true; }
+    var m = /^(?:добавь|добавить|поставь|поставить|создай|создать|запиши|записать|внеси|напомни(?:\s+мне)?|задача|задачу)[\s:,\-]*(?:мне\s+)?(?:новую\s+)?(?:задачу|задача|в\s+задачи|в\s+список\s+задач)?[\s:,\-]*(.+)$/i.exec(text);
+    if (!m) return false;
+    var title = m[1], daily = false, time = '', start = '', due = '';
+    if (/каждый день|ежедневно/i.test(title)) { daily = true; title = title.replace(/каждый день|ежедневно/ig, ' '); }
+    var tm = /(?:(?:^|\s)(?:в|к|около)\s+)?(\d{1,2}):(\d{2})(?!\d)/.exec(title);
+    if (tm && +tm[1] < 24) { time = pad(+tm[1]) + ':' + tm[2]; title = title.replace(tm[0], ' '); }
+    else { tm = /(?:^|\s)в\s+(\d{1,2})\s*(?:час|ч)(?![а-я])/i.exec(title); if (tm && +tm[1] < 24) { time = pad(+tm[1]) + ':00'; title = title.replace(tm[0], ' '); } }
+    var range = new RegExp('(?:^|\\s)с\\s+(' + DATE_RE + ')\\s+по\\s+(' + DATE_RE + ')', 'i').exec(title);
+    if (range) { start = dateOfWord(range[1]); due = dateOfWord(range[2]); title = title.replace(range[0], ' '); }
+    else {
+      var re = new RegExp('(?:(?:^|\\s)(?:до|к|на|в|во)\\s+)?(' + DATE_RE + ')', 'ig'), hit, last = null;
+      while ((hit = re.exec(title))) last = hit;
+      if (last) { due = dateOfWord(last[1]); title = title.replace(last[0], ' '); }
+    }
+    if (start && due && start > due) { var sw = start; start = due; due = sw; }
+    title = title.replace(/\s+/g, ' ').replace(/^[\s,.:;-]+|[\s,.:;-]+$/g, '');
+    if (!title) return false;
+    tasks.push(normTask({ id: 't' + Date.now(), text: title.charAt(0).toUpperCase() + title.slice(1), start: daily ? '' : start, due: daily ? '' : due, time: time, done: false, daily: daily, doneDay: '', u: Date.now() }));
+    renderTasks(); saveTasks();
+    toast('Записал: «' + title + '»' + (due ? (start ? ', с ' + relD(start) + ' по ' + relD(due) : ', срок ' + relD(due)) : '') + (time ? ' ' + time : '') + (daily ? ', каждый день' : '') + '. Без связи с ПК, на устройстве.', 4500);
+    return true;
+  }
+  function offlineNote() { toast('Нет связи с ПК. Без него я умею только ставить задачи: напишите «добавь задачу …» или «покажи задачи». Голос и остальное работают, когда ПК в сети.', 5500); }
   function sendText(text) {
+    if (!online) { if (!offlineCmd(text)) offlineNote(); return; }
     ensureCtx();
     asked = { base: dlg.messages.length };
     local.think = true; refreshCore();
@@ -1340,7 +1402,8 @@
       clearTimeout(pollTimer); poll();
     }, function () {
       asked = null; local.think = false; refreshCore();
-      toast('Не удалось отправить команду.', 3000);
+      ll.className = ''; ll.textContent = '';
+      if (!offlineCmd(text)) toast('Не удалось отправить команду.', 3000);
     });
   }
   function submitText() {
@@ -1356,6 +1419,7 @@
 
   $('mic').onclick = function () {
     lastTouch = Date.now();
+    if (!online) { toast('Голос работает через ПК. Сейчас связи с ним нет: напишите текстом «добавь задачу …».', 4500); return; }
     if (local.rec) { stopRec(); return; }
     stopSpeech();
     startRec();
@@ -1364,6 +1428,7 @@
   // ядро: нажатие = слушать (в Ambient сначала переходим в Control)
   $('core').onclick = function () {
     lastTouch = Date.now();
+    if (!online && view === 'ctl') { toast('Голос работает через ПК. Сейчас связи с ним нет: пишите текстом.', 4500); return; }
     if (local.rec) { stopRec(); return; }
     if (local.speak) { stopSpeech(); return; }
     if (view === 'amb') setView('ctl');
@@ -1419,6 +1484,7 @@
   var ca = lsGet('jaccent');
   if (ca) { accent = ca; body.style.setProperty('--a', ca); }
   renderTasks(); showCachedRates(); rates();
+  var cachedModes = jget('jmodes'); if (cachedModes) renderModes(cachedModes);
   // На версии с GitHub нажатие на надпись связи позволяет указать другой адрес ноутбука (например, по IP).
   if (HOSTED) {
     $('conn').onclick = function () {
