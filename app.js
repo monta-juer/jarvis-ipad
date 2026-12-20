@@ -1405,7 +1405,7 @@
     asked = null;
     local.think = false; refreshCore();
     $('liveline').className = ''; $('liveline').textContent = '';
-    if (voiceOn && text) speak(text);
+    if (voiceOn && text) speak(String(text).split(/\n\n/)[0]);
   }
 
   // ---------- отправка команд ----------
