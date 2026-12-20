@@ -202,6 +202,11 @@
     if (c >= 95) return '⛈';
     return '·';
   }
+  function wI(node, c) {
+    if (c === 45 || c === 48) node.innerHTML = '<svg viewBox="0 0 64 64" width="1.15em" height="1.15em" style="vertical-align:-0.2em" xmlns="http://www.w3.org/2000/svg"><path d="M20 38c-6 0-10-4-10-9 0-5 4-9 9-9 1-6 6-10 12-10 7 0 12 5 13 11 5 0 9 4 9 9s-4 8-9 8z" fill="#d3dbe4" stroke="#8f9cab" stroke-width="2"/><g stroke="#b9c7d6" stroke-width="4" stroke-linecap="round"><line x1="10" y1="46" x2="42" y2="46"/><line x1="20" y1="53" x2="54" y2="53"/><line x1="12" y1="60" x2="40" y2="60"/></g></svg>';
+    else node.textContent = wIcon(c);
+    return node;
+  }
   var wx = jget('jwx');
   function wxLoad() {
     fetch('https://api.open-meteo.com/v1/forecast?latitude=43.25&longitude=76.95&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m&hourly=temperature_2m,precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset&timezone=auto&forecast_days=7')
@@ -217,19 +222,19 @@
     if (!wx || !wx.j) return;
     var j = wx.j, c = j.current, d = j.daily;
     $('w-temp').textContent = Math.round(c.temperature_2m) + '°';
-    $('w-ico').textContent = wIcon(c.weather_code);
+    wI($('w-ico'), c.weather_code);
     $('w-desc').textContent = 'Алматы, ' + (WMO[c.weather_code] || '') + ', ощущается ' + Math.round(c.apparent_temperature) + '°';
     var mini = $('w-mini'); mini.innerHTML = '';
     for (var i = 1; i < 4 && i < d.time.length; i++) {
       var m = el('div', 'wm');
       m.appendChild(el('span', '', DN[parseYmd(d.time[i]).getDay()]));
-      m.appendChild(el('b', '', wIcon(d.weather_code[i])));
+      m.appendChild(wI(el('b', '', ''), d.weather_code[i]));
       m.appendChild(el('span', '', Math.round(d.temperature_2m_max[i]) + '°'));
       mini.appendChild(m);
     }
     // страница «Погода»
     $('wp-temp').textContent = Math.round(c.temperature_2m) + '°';
-    $('wp-ico').textContent = wIcon(c.weather_code);
+    wI($('wp-ico'), c.weather_code);
     $('wp-desc').textContent = (WMO[c.weather_code] || '') + ' · ощущается ' + Math.round(c.apparent_temperature) + '°';
     var sr = (d.sunrise[0] || '').slice(11, 16), ss = (d.sunset[0] || '').slice(11, 16);
     $('wp-facts').innerHTML = '';
@@ -244,7 +249,7 @@
     for (k = start; k < start + 24 && k < h.time.length; k += 3) {
       var hc = el('div', 'hr');
       hc.appendChild(el('span', '', h.time[k].slice(11, 16)));
-      hc.appendChild(el('b', '', wIcon(h.weather_code[k])));
+      hc.appendChild(wI(el('b', '', ''), h.weather_code[k]));
       hc.appendChild(el('em', '', Math.round(h.temperature_2m[k]) + '°'));
       hc.appendChild(el('small', '', (h.precipitation_probability[k] || 0) + '%'));
       hb.appendChild(hc);
@@ -257,7 +262,7 @@
       var card = el('div', 'day' + (q === 0 ? ' now' : ''));
       card.appendChild(el('span', 'dn', q === 0 ? 'сегодня' : DN[dd.getDay()]));
       card.appendChild(el('small', '', dd.getDate() + ' ' + MS[dd.getMonth()]));
-      card.appendChild(el('b', 'di', wIcon(d.weather_code[q])));
+      card.appendChild(wI(el('b', 'di', ''), d.weather_code[q]));
       var rng = el('div', 'rng'), fill = el('i', '');
       fill.style.left = ((d.temperature_2m_min[q] - minAll) / span * 100) + '%';
       fill.style.right = ((maxAll - d.temperature_2m_max[q]) / span * 100) + '%';
