@@ -695,11 +695,27 @@
   }
 
   // ---------- голос: ответ ----------
-  var speakToken = 0, curSrc = null;
+  // Воспроизводим обычным <audio>, а не Web Audio: на iPhone/iPad Web Audio глушится переключателем «Без звука»
+  // и засыпает после записи с микрофона. Элемент разблокируется первым касанием и потом играет сам.
+  var speakToken = 0, curFin = null;
+  var ttsEl = new Audio();
+  ttsEl.preload = 'auto';
+  var ttsUnlocked = false;
+  var SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+  function unlockAudio() {
+    if (ttsUnlocked) return;
+    ttsUnlocked = true;
+    try {
+      ttsEl.src = SILENT;
+      var p = ttsEl.play();
+      if (p && p.catch) p.catch(function () { ttsUnlocked = false; });
+    } catch (e) { ttsUnlocked = false; }
+  }
+  ['touchend', 'click'].forEach(function (ev) { document.addEventListener(ev, unlockAudio, true); });
   function stopSpeech() {
     speakToken++;
-    try { if (curSrc) curSrc.stop(); } catch (e) {}
-    curSrc = null;
+    try { ttsEl.pause(); } catch (e) {}
+    if (curFin) curFin();
     if (local.speak) { local.speak = false; refreshCore(); }
   }
   function splitSentences(t) {
@@ -712,35 +728,34 @@
     if (cur.trim()) out.push(cur.trim());
     return out;
   }
-  function bounds(ab) {
-    var d = ab.getChannelData(0), a = 0, b = d.length - 1, th = 0.012;
-    while (a < b && Math.abs(d[a]) < th) a++;
-    while (b > a && Math.abs(d[b]) < th) b--;
-    var pad = Math.round(ab.sampleRate * 0.05);
-    return { start: Math.max(0, a - pad) / ab.sampleRate, end: Math.min(d.length, b + pad) / ab.sampleRate };
-  }
   function fetchSpeech(text) {
     return api('POST', '/api/tts', { text: text }).then(function (r) {
       if (!r.ok) throw new Error('tts');
       return r.arrayBuffer();
     }).then(function (buf) {
-      return new Promise(function (resolve) {
-        ensureCtx().decodeAudioData(buf, function (ab) { var b = bounds(ab); resolve({ ab: ab, start: b.start, end: b.end }); }, function () { resolve(null); });
-      });
+      return URL.createObjectURL(new Blob([buf], { type: 'audio/mpeg' }));
     }).catch(function () { return null; });
   }
-  function playOne(x, token) {
+  function playOne(url, token) {
     return new Promise(function (resolve) {
-      if (token !== speakToken) return resolve();
-      var src = ensureCtx().createBufferSource();
-      src.buffer = x.ab;
-      src.connect(actx.destination);
-      src.onended = function () { curSrc = null; resolve(); };
-      curSrc = src;
-      src.start(0, x.start, Math.max(0.05, x.end - x.start));
+      if (token !== speakToken) { try { URL.revokeObjectURL(url); } catch (e) {} return resolve(); }
+      var done = false, guard = null;
+      function fin() {
+        if (done) return;
+        done = true; clearTimeout(guard);
+        ttsEl.onended = ttsEl.onerror = null;
+        if (curFin === fin) curFin = null;
+        try { URL.revokeObjectURL(url); } catch (e) {}
+        resolve();
+      }
+      curFin = fin;
+      ttsEl.onended = fin; ttsEl.onerror = fin;
+      guard = setTimeout(fin, 90000);
+      ttsEl.src = url;
+      var p = ttsEl.play();
+      if (p && p.catch) p.catch(function () { toast('Телефон не дал включить звук: нажмите на экран и повторите. Проверьте переключатель «Без звука».', 5000); fin(); });
     });
-  }
-  function speak(text) {
+  }  function speak(text) {
     var token = ++speakToken;
     var parts = splitSentences(text);
     var jobs = parts.map(fetchSpeech);
