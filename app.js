@@ -1688,12 +1688,14 @@
   function cfgStatus() {
     $('cfg-st').textContent = 'Ответы без ноутбука: ' + (hasDirect() ? 'включены' : 'нужен ключ Anthropic') + '. Слушать без ноутбука: ' + (KEYS.g ? 'включено' : 'нужен ключ Groq (по желанию)') + '. Говорить без ноутбука: ' + (KEYS.e ? 'включено' : 'нужен ключ ElevenLabs (по желанию, иначе только текст)') + '.';
   }
-  $('b-cfg').onclick = function () { $('cfg-ak').value = ''; $('cfg-gk').value = ''; $('cfg-ek').value = ''; $('cfg-ek').placeholder = KEYS.e ? 'ключ сохранён (введите новый, чтобы заменить)' : 'не задан'; $('cfg-ak').placeholder = KEYS.a ? 'ключ сохранён (введите новый, чтобы заменить)' : 'не задан'; $('cfg-gk').placeholder = KEYS.g ? 'ключ сохранён (введите новый, чтобы заменить)' : 'не задан'; cfgStatus(); $('cfg').className = 'on'; };
+  $('b-cfg').onclick = function () { $('cfg-ak').value = ''; $('cfg-gk').value = ''; $('cfg-ek').value = ''; $('cfg-vid').value = KEYS.vid || ''; $('cfg-ek').placeholder = KEYS.e ? 'ключ сохранён (введите новый, чтобы заменить)' : 'не задан'; $('cfg-ak').placeholder = KEYS.a ? 'ключ сохранён (введите новый, чтобы заменить)' : 'не задан'; $('cfg-gk').placeholder = KEYS.g ? 'ключ сохранён (введите новый, чтобы заменить)' : 'не задан'; cfgStatus(); $('cfg').className = 'on'; };
   $('cfg-x').onclick = function () { $('cfg').className = ''; };
   $('cfg-save').onclick = function () {
     var a = $('cfg-ak').value.replace(/\s+/g, ''), g = $('cfg-gk').value.replace(/\s+/g, ''), e = $('cfg-ek').value.replace(/\s+/g, '');
     if (a) KEYS.a = a; if (g) KEYS.g = g; if (e) KEYS.e = e;
     $('cfg-ek').value = '';
+    var vv = $('cfg-vid').value.replace(/[^A-Za-z0-9]/g, '');
+    if (vv) KEYS.vid = vv; else delete KEYS.vid;
     lsSet('jkeys', JSON.stringify(KEYS));
     $('cfg-ak').value = ''; $('cfg-gk').value = '';
     cfgStatus(); toast('Сохранено на этом устройстве', 2500);
