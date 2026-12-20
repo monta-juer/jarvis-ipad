@@ -26,6 +26,7 @@
       </button>
       <button class="ico" id="b-new" type="button" title="Новый диалог"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button>
       <button class="ico" id="b-hist" type="button" title="История"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg></button>
+      <button class="ico" id="b-cfg" type="button" title="Настройки"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       <button class="ico" id="b-pc" type="button" title="Показать на ПК"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8"/><path d="M12 16v4"/></svg></button>
       <button id="power" class="ico" type="button" title="Выключить компьютер"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg></button>
       <button class="ico" id="b-amb" type="button" title="Ambient"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
@@ -73,6 +74,16 @@
   </div>
 </div>
 
+<div id="cfg"><div class="cbox">
+  <h3>Настройки</h3>
+  <p class="cnote">Режим без ноутбука: Джарвис отвечает прямо с этого устройства. Ключи хранятся только здесь, на ноутбук и в интернет они не отправляются, кроме самих сервисов Anthropic и Groq.</p>
+  <label for="cfg-ak">Ключ Anthropic (ответы)</label>
+  <input id="cfg-ak" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" placeholder="не задан">
+  <label for="cfg-gk">Ключ Groq (голос в текст)</label>
+  <input id="cfg-gk" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" placeholder="не задан">
+  <div id="cfg-st" class="cnote"></div>
+  <div class="crow"><button id="cfg-save" type="button">СОХРАНИТЬ</button><button id="cfg-clear" type="button">УДАЛИТЬ КЛЮЧИ</button><button id="cfg-x" type="button">ЗАКРЫТЬ</button></div>
+</div></div>
 <div id="core"><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="lv" id="lv"></i><i class="c"></i></div>
 
 <div id="drawer" class="closed">

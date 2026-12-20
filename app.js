@@ -97,15 +97,15 @@
     lastTouch = Date.now();
     if (v === 'ctl') setTimeout(function () { scrollLog(); resizeMaps(); }, 750);
   }
+  // Главный экран (Ambient): всё считается по реальным размерам, чтобы ничего не наезжало друг на друга.
+  // Сверху шапка, ниже ядро, часы, дата и подсказка, внизу карточки (при нехватке места они прокручиваются).
+  var ambSig = '';
   function placeCore() {
     var w = window.innerWidth, h = window.innerHeight;
     var x, y, s;
     if (view === 'amb') {
-      var size = Math.min(230, Math.min(w, h) * 0.34);
-      s = size / 300;
-      x = (w - size) / 2;
-      y = Math.max(20, h * 0.5 - size - 80);
-      layoutAmbient(y + size);
+      var L = layoutAmbient(w, h);
+      s = L.size / 300; x = (w - L.size) / 2; y = L.coreTop;
     } else {
       s = 0.16; x = 14; y = 3;
     }
@@ -113,13 +113,51 @@
     $('core').style.webkitTransform = tf;
     $('core').style.transform = tf;
   }
-  function layoutAmbient(coreBottom) {
-    $('clock').style.top = (coreBottom + 10) + 'px';
-    $('date').style.top = (coreBottom + 10 + 74) + 'px';
-    $('hint').style.top = (coreBottom + 10 + 100) + 'px';
-    // Телефон: виджеты идут столбиком под часами и прокручиваются.
-    $('widgets').style.top = window.innerWidth < 600 ? (coreBottom + 10 + 128) + 'px' : '';
+  function layoutAmbient(w, h) {
+    var wd = $('widgets'), ck = $('clock'), dt = $('date'), ht = $('hint');
+    var y0 = $('bar').offsetHeight + 6;
+    var bottomPad = 12;
+    // реальная высота карточек
+    wd.style.top = '0px'; wd.style.bottom = 'auto'; wd.style.maxHeight = 'none';
+    var wh = wd.scrollHeight;
+    var clockPx = w < 600 ? 52 : w < 900 ? 68 : 84;
+    var dateH = 18, hintH = 18, gap = 8;
+    var textH = clockPx + gap + dateH + 4 + hintH;
+    var minCore = w < 600 ? 90 : 120;
+    // сколько места карточкам: не больше половины экрана и столько, чтобы осталось место на ядро и часы
+    var room = h - y0 - bottomPad - 14;
+    var cap = Math.min(wh, Math.floor(room * 0.52));
+    var upper = room - cap;
+    var size = Math.min(230, w * 0.55, upper - textH - 16);
+    if (size < minCore) {
+      // тесно: уменьшаем часы и ядро, а карточки отдаём под прокрутку
+      clockPx = Math.max(40, clockPx - 14);
+      textH = clockPx + gap + dateH + 4 + hintH;
+      cap = Math.max(110, Math.min(wh, room - textH - minCore - 16));
+      upper = room - cap;
+      size = Math.max(70, Math.min(230, upper - textH - 16));
+    }
+    var coreTop = y0 + Math.max(0, Math.floor((upper - textH - size) / 2));
+    var cTop = coreTop + size + gap;
+    ck.style.fontSize = clockPx + 'px';
+    ck.style.top = cTop + 'px';
+    dt.style.top = (cTop + clockPx + 6) + 'px';
+    ht.style.top = (cTop + clockPx + 6 + dateH + 6) + 'px';
+    wd.style.top = 'auto';
+    wd.style.bottom = bottomPad + 'px';
+    wd.style.maxHeight = cap + 'px';
+    wd.style.overflowY = wh > cap ? 'auto' : 'visible';
+    ambSig = [w, h, wh, y0].join('/');
+    return { size: size, coreTop: coreTop };
   }
+  // карточки подгружаются позже (погода, курсы, задачи): подстраиваемся, когда их высота меняется
+  setInterval(function () {
+    if (view !== 'amb') return;
+    var wd = $('widgets');
+    var cur = [window.innerWidth, window.innerHeight, wd.scrollHeight, $('bar').offsetHeight].join('/');
+    if (wd.style.top === 'auto' && cur === ambSig) return;
+    placeCore();
+  }, 900);
   window.addEventListener('resize', function () { placeCore(); resizeMaps(); });
   window.addEventListener('orientationchange', function () { setTimeout(function () { placeCore(); resizeMaps(); }, 350); });
   ['touchstart', 'mousedown', 'keydown'].forEach(function (ev) {
@@ -1168,10 +1206,11 @@
     local.think = true; refreshCore();
     $('liveline').textContent = 'Распознаю...';
     var pcm = toPCM16(list, r, fc);
-    api('POST', '/api/stt', null, pcm.buffer).then(function (resp) {
+    var viaGroq = !online && !!KEYS.g;
+    (viaGroq ? groqStt(pcm.buffer) : api('POST', '/api/stt', null, pcm.buffer).then(function (resp) {
       if (resp.status === 401) { showLogin(''); throw new Error('login'); }
       return resp.json();
-    }).then(function (j) {
+    })).then(function (j) {
       var text = ((j && j.text) || '').replace(/[\s,.!?:;-]+$/, '').trim();
       var low = text.toLowerCase();
       var bad = text.length < 2 || HALLU.some(function (h) { return low.indexOf(h) >= 0; });
@@ -1439,7 +1478,154 @@
     } else fin();
   }
   function offlineNote() { toast('Нет связи с ПК. Без него я умею только ставить задачи: напишите «добавь задачу …» или «покажи задачи». Голос и остальное работают, когда ПК в сети.', 5500); }
+
+  // ---------- режим без ноутбука: Джарвис отвечает прямо с устройства ----------
+  var KEYS = jget('jkeys') || {};
+  function hasDirect() { return !!(KEYS.a && KEYS.a.length > 20); }
+  var ldlg = [];
+  var DMODEL = 'claude-haiku-5-5';
+  var DTOOLS = [
+    { name: 'add_task', description: 'Добавить задачу пользователя. Даты в формате ГГГГ-ММ-ДД, считай от сегодняшней даты.', input_schema: { type: 'object', properties: { text: { type: 'string' }, due_date: { type: 'string', description: 'срок (дедлайн)' }, start_date: { type: 'string', description: 'начало периода, если задача на промежуток' }, time: { type: 'string', description: 'ЧЧ:ММ' }, description: { type: 'string' }, daily: { type: 'boolean', description: 'повторять каждый день' } }, required: ['text'] } },
+    { name: 'list_tasks', description: 'Показать текущие задачи.', input_schema: { type: 'object', properties: {} } },
+    { name: 'complete_task', description: 'Отметить задачу выполненной по части названия.', input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } },
+    { name: 'delete_task', description: 'Удалить задачу по части названия.', input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } }
+  ];
+  function findTask(q) {
+    q = String(q || '').toLowerCase();
+    var l = vis().filter(function (t) { return t.text.toLowerCase().indexOf(q) >= 0; });
+    return l[0] || null;
+  }
+  function runTool(name, i) {
+    i = i || {};
+    if (name === 'add_task') {
+      var t = normTask({ id: 't' + Date.now() + Math.floor(Math.random() * 99), text: String(i.text || '').slice(0, 200), due: i.due_date || '', start: i.start_date || '', time: i.time || '', desc: i.description || '', done: false, daily: !!i.daily, doneDay: '', u: Date.now() });
+      if (t.daily) { t.due = ''; t.start = ''; }
+      tasks.push(t); renderTasks(); saveTasks();
+      return 'Задача добавлена: ' + t.text + (t.due ? ', срок ' + t.due : '') + (t.daily ? ', каждый день' : '');
+    }
+    if (name === 'list_tasks') {
+      var l = vis().filter(function (x) { return !isDone(x); });
+      return l.length ? l.map(function (x) { return '- ' + x.text + (dueLabel(x) ? ' (' + dueLabel(x) + ')' : ''); }).join('\n') : 'Задач нет';
+    }
+    if (name === 'complete_task' || name === 'delete_task') {
+      var f = findTask(i.text);
+      if (!f) return 'Такой задачи нет';
+      f.u = Date.now();
+      if (name === 'delete_task') f.del = true; else if (f.daily) f.doneDay = today(); else f.done = true;
+      renderTasks(); saveTasks();
+      return (name === 'delete_task' ? 'Удалена: ' : 'Выполнена: ') + f.text;
+    }
+    return 'Неизвестное действие';
+  }
+  function directSystem() {
+    var n = new Date();
+    var days = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
+    var s = 'Ты Джарвис, личный голосовой помощник пользователя из Алматы. Сейчас ты работаешь прямо с телефона или iPad, ноутбук недоступен. ' +
+      'Отвечай по-русски, коротко и по делу, обычным разговорным текстом без разметки и списков со звёздочками. ' +
+      'Ты умеешь отвечать на вопросы из своих знаний и управлять задачами пользователя (инструменты add_task, list_tasks, complete_task, delete_task). Задачу добавляй сразу, не переспрашивай. ' +
+      'Открывать сайты, управлять компьютером и искать в интернете ты сейчас не можешь: если просят, коротко скажи, что это доступно, когда ноутбук включён. Не выдумывай данные. ' +
+      'Сегодня ' + days[n.getDay()] + ', ' + today() + ', время ' + pad(n.getHours()) + ':' + pad(n.getMinutes()) + '.';
+    var act = vis().filter(function (x) { return !isDone(x); }).slice(0, 25);
+    if (act.length) s += '\nТекущие задачи пользователя:\n' + act.map(function (x) { return '- ' + x.text + (dueLabel(x) ? ' (' + dueLabel(x) + ')' : ''); }).join('\n');
+    try {
+      if (wx && wx.j && wx.j.current) s += '\nПогода в Алматы (на ' + new Date(wx.t).getHours() + ':00): ' + Math.round(wx.j.current.temperature_2m) + '°, ' + (WMO[wx.j.current.weather_code] || '') + '.';
+    } catch (e) {}
+    return s;
+  }
+  function anthropic(msgs) {
+    return fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': KEYS.a, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model: DMODEL, max_tokens: 800, system: directSystem(), tools: DTOOLS, messages: msgs })
+    }).then(function (r) {
+      return r.json().then(function (j) {
+        if (!r.ok) { var m = (j && j.error && j.error.message) || ('ошибка ' + r.status); throw new Error(r.status === 401 ? 'неверный ключ Anthropic' : m); }
+        return j;
+      });
+    });
+  }
+  function directShow(busy) {
+    dlg = { id: 'local', messages: ldlg.slice(), live: [], busy: !!busy };
+    renderLog();
+  }
+  function directAsk(text) {
+    ensureCtx();
+    if (view === 'amb') setView('ctl');
+    ldlg.push({ role: 'user', text: text });
+    directShow(true);
+    local.think = true; refreshCore();
+    var ll = $('liveline'); ll.className = 'on'; ll.textContent = 'Думаю...';
+    var hist = [];
+    ldlg.slice(0, -1).slice(-12).forEach(function (m) { hist.push({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text }); });
+    // начало истории всегда с реплики пользователя
+    while (hist.length && hist[0].role !== 'user') hist.shift();
+    var msgs = hist.concat([{ role: 'user', content: text }]);
+    var actions = [];
+    function step(n) {
+      return anthropic(msgs).then(function (j) {
+        var uses = (j.content || []).filter(function (b) { return b.type === 'tool_use'; });
+        if (j.stop_reason === 'tool_use' && uses.length && n < 5) {
+          msgs.push({ role: 'assistant', content: j.content });
+          var res = uses.map(function (u) {
+            actions.push(({ add_task: 'Задача добавлена', list_tasks: 'Задачи', complete_task: 'Задача выполнена', delete_task: 'Задача удалена' })[u.name] || u.name);
+            return { type: 'tool_result', tool_use_id: u.id, content: runTool(u.name, u.input) };
+          });
+          msgs.push({ role: 'user', content: res });
+          return step(n + 1);
+        }
+        return (j.content || []).filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('\n').replace(/^\s+|\s+$/g, '') || 'Готово.';
+      });
+    }
+    return step(0).then(function (reply) {
+      ldlg.push({ role: 'bot', text: reply, actions: actions });
+      directShow(false);
+      local.think = false; refreshCore();
+      ll.className = ''; ll.textContent = '';
+      offAdd(text, reply, 'done');
+      if (voiceOn) speak(reply);
+    }, function (e) {
+      ldlg.push({ role: 'bot', text: 'Не получилось: ' + (e && e.message || 'нет связи') + '.', actions: [] });
+      directShow(false);
+      local.think = false; refreshCore();
+      ll.className = ''; ll.textContent = '';
+    });
+  }
+  // голос без ноутбука: запись уходит в Groq прямо с устройства
+  function wavOf(pcmBuf) {
+    var n = pcmBuf.byteLength, b = new ArrayBuffer(44 + n), v = new DataView(b), i;
+    function s(o, str) { for (var k = 0; k < str.length; k++) v.setUint8(o + k, str.charCodeAt(k)); }
+    s(0, 'RIFF'); v.setUint32(4, 36 + n, true); s(8, 'WAVE'); s(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); s(36, 'data'); v.setUint32(40, n, true);
+    new Uint8Array(b, 44).set(new Uint8Array(pcmBuf));
+    return b;
+  }
+  function groqStt(pcmBuf) {
+    var fd = new FormData();
+    fd.append('file', new Blob([wavOf(pcmBuf)], { type: 'audio/wav' }), 'speech.wav');
+    fd.append('model', 'whisper-large-v3-turbo');
+    fd.append('language', 'ru');
+    fd.append('response_format', 'json');
+    return fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + KEYS.g }, body: fd }).then(function (r) {
+      if (!r.ok) throw new Error('groq ' + r.status);
+      return r.json();
+    });
+  }
+  // окно настроек
+  function cfgStatus() {
+    $('cfg-st').textContent = 'Ответы без ноутбука: ' + (hasDirect() ? 'включены' : 'нужен ключ Anthropic') + '. Голос без ноутбука: ' + (KEYS.g ? 'включён' : 'нужен ключ Groq (по желанию)') + '.';
+  }
+  $('b-cfg').onclick = function () { $('cfg-ak').value = ''; $('cfg-gk').value = ''; $('cfg-ak').placeholder = KEYS.a ? 'ключ сохранён (введите новый, чтобы заменить)' : 'не задан'; $('cfg-gk').placeholder = KEYS.g ? 'ключ сохранён (введите новый, чтобы заменить)' : 'не задан'; cfgStatus(); $('cfg').className = 'on'; };
+  $('cfg-x').onclick = function () { $('cfg').className = ''; };
+  $('cfg-save').onclick = function () {
+    var a = $('cfg-ak').value.replace(/\s+/g, ''), g = $('cfg-gk').value.replace(/\s+/g, '');
+    if (a) KEYS.a = a; if (g) KEYS.g = g;
+    lsSet('jkeys', JSON.stringify(KEYS));
+    $('cfg-ak').value = ''; $('cfg-gk').value = '';
+    cfgStatus(); toast('Сохранено на этом устройстве', 2500);
+  };
+  $('cfg-clear').onclick = function () { KEYS = {}; lsSet('jkeys', '{}'); $('cfg-ak').placeholder = 'не задан'; $('cfg-gk').placeholder = 'не задан'; cfgStatus(); toast('Ключи удалены', 2500); };
   function sendText(text) {
+    if (!online && hasDirect()) { directAsk(text); return; }
     if (!online) { if (!offlineCmd(text)) { offAdd(text, 'Без связи с ПК не разобрать. Сохранил и передам Джарвису, когда ПК будет в сети.', 'queued'); toast('Сохранил. Джарвис выполнит, когда ПК будет в сети.', 4500); } return; }
     ensureCtx();
     asked = { base: dlg.messages.length };
@@ -1474,7 +1660,7 @@
 
   $('mic').onclick = function () {
     lastTouch = Date.now();
-    if (!online) { toast('Голос работает через ПК. Сейчас связи с ним нет: напишите текстом «добавь задачу …».', 4500); return; }
+    if (!online && !KEYS.g) { toast('Голос без ноутбука: добавьте ключ Groq в настройках (шестерёнка) или пишите текстом.', 4500); return; }
     if (local.rec) { stopRec(); return; }
     stopSpeech();
     startRec();
@@ -1483,7 +1669,7 @@
   // ядро: нажатие = слушать (в Ambient сначала переходим в Control)
   $('core').onclick = function () {
     lastTouch = Date.now();
-    if (!online && view === 'ctl') { toast('Голос работает через ПК. Сейчас связи с ним нет: пишите текстом.', 4500); return; }
+    if (!online && !KEYS.g && view === 'ctl') { toast('Голос без ноутбука: добавьте ключ Groq в настройках или пишите текстом.', 4500); return; }
     if (local.rec) { stopRec(); return; }
     if (local.speak) { stopSpeech(); return; }
     if (view === 'amb') setView('ctl');

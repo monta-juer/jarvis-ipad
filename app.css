@@ -536,3 +536,19 @@ body.embed #app, body.embed #core, body.embed #stars { display: none; }
 #news h5 { break-after: avoid; -webkit-column-break-after: avoid; margin-top: 14px; column-span: all; -webkit-column-span: all; }
 
 #tl h5:not(.late) { color: var(--a); }
+
+/* Главный экран: размеры задаёт скрипт (layoutAmbient), старые привязки к низу и верху отключены */
+#widgets { bottom: auto; -webkit-overflow-scrolling: touch; padding-bottom: env(safe-area-inset-bottom); -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-content: flex-end; align-content: flex-end; }
+#clock, #date, #hint { white-space: nowrap; }
+
+/* настройки на телефоне и iPad */
+#cfg { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 90; display: none; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; background: rgba(5,5,7,0.88); padding: 16px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+#cfg.on { display: -webkit-flex; display: flex; }
+#cfg .cbox { width: 100%; max-width: 460px; padding: 18px 18px 14px; background: #121216; border: 1px solid #2a2a31; border-top: 3px solid var(--a); text-align: left; }
+#cfg h3 { margin: 0 0 8px; font-size: 13px; letter-spacing: 4px; text-transform: uppercase; color: var(--a); font-weight: normal; }
+#cfg label { display: block; margin: 12px 0 4px; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #cfcdc6; }
+#cfg input { width: 100%; box-sizing: border-box; padding: 11px 12px; font: inherit; font-size: 16px; color: #ece9e2; background: #0b0b0d; border: 1px solid #34343c; border-radius: 0; }
+#cfg .cnote { margin-top: 8px; font-size: 11px; line-height: 1.5; color: #8f8d86; }
+#cfg .crow { margin-top: 14px; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+#cfg .crow button { margin: 0 8px 8px 0; padding: 10px 14px; font: inherit; font-size: 11px; letter-spacing: 2px; color: #ece9e2; background: transparent; border: 1px solid #44444c; border-radius: 0; }
+#cfg .crow button#cfg-save { color: var(--a); border-color: var(--a); }
