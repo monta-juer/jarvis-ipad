@@ -552,3 +552,12 @@ body.embed #app, body.embed #core, body.embed #stars { display: none; }
 #cfg .crow { margin-top: 14px; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
 #cfg .crow button { margin: 0 8px 8px 0; padding: 10px 14px; font: inherit; font-size: 11px; letter-spacing: 2px; color: #ece9e2; background: transparent; border: 1px solid #44444c; border-radius: 0; }
 #cfg .crow button#cfg-save { color: var(--a); border-color: var(--a); }
+
+/* луна горит, пока открыт Ambient, как на ноутбуке */
+body.amb #b-amb { color: var(--a); border-color: var(--a); background: rgba(255,255,255,0.06); }
+/* история: тонкие строки в одну линию */
+#dlist button { padding: 8px 12px; margin-bottom: 6px; }
+#dlist button b { display: block; font-size: 13px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#dlist button small { display: block; margin-top: 2px; font-size: 10px; letter-spacing: 1px; color: #8f8d86; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#dlist button.pend small { color: var(--a); }
+#cfg .crow button.sel { color: var(--a); border-color: var(--a); }

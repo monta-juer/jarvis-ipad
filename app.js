@@ -871,6 +871,7 @@
       $('login').className = '';
       online = true;
       lastState = s;
+      if (s.home && s.home !== HOME) { HOME = s.home; lsSet('jhome', HOME); }
       if (HOSTED && s.tunnel && s.tunnel !== TUN) { TUN = s.tunnel; try { localStorage.setItem('ptunnel', TUN); } catch (e) {} }
       accent = s.accentHex || accent;
       body.style.setProperty('--a', accent);
@@ -1274,10 +1275,22 @@
     }).then(function (buf) {
       return URL.createObjectURL(new Blob([buf], { type: 'audio/mpeg' }));
     }).catch(function () {
-      // ПК недоступен: голос берём напрямую из интернета (Google Translate TTS), чтобы звучало и без ноутбука.
-      if (!online) return 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ru&q=' + encodeURIComponent(String(text).slice(0, 200));
+      // ноутбук недоступен: красивый голос из ElevenLabs, если задан ключ
+      if (!online && KEYS.e) return elevenSpeech(text);
       return null;
     });
+  }
+  function elevenSpeech(text) {
+    return fetch('https://api.elevenlabs.io/v1/text-to-speech/' + (KEYS.vid || 'pNInz6obpgDQGcFmaJgB') + '?output_format=mp3_44100_64', {
+      method: 'POST',
+      headers: { 'xi-api-key': KEYS.e, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+      body: JSON.stringify({ text: text, model_id: 'eleven_multilingual_v2' })
+    }).then(function (r) {
+      if (!r.ok) throw new Error('tts ' + r.status);
+      return r.arrayBuffer();
+    }).then(function (buf) {
+      return URL.createObjectURL(new Blob([buf], { type: 'audio/mpeg' }));
+    }).catch(function () { return null; });
   }
   // Играет один кусок. true = прозвучал, false = не получилось (нет звука, ошибка, остановили).
   function playOne(url, token) {
@@ -1309,8 +1322,9 @@
         if (!s || !window.SpeechSynthesisUtterance) return resolve(false);
         var vs = s.getVoices(), v = null, i;
         for (i = 0; i < vs.length; i++) if (/^ru/i.test(vs[i].lang)) { v = vs[i]; break; }
+        for (i = 0; i < vs.length; i++) if (/^ru/i.test(vs[i].lang) && /milena|yuri|katya|pavel/i.test(vs[i].name)) { v = vs[i]; break; }
         var u = new SpeechSynthesisUtterance(text);
-        u.lang = 'ru-RU';
+        u.lang = 'ru-RU'; u.rate = 1; u.pitch = 1;
         if (v) u.voice = v;
         var done = false;
         function fin(ok) { if (done) return; done = true; if (curFin === fin2) curFin = null; resolve(ok); }
@@ -1350,7 +1364,7 @@
           return u ? playOne(u, token) : false;
         }).then(function (ok) {
           if (token !== speakToken) return true;
-          return ok ? true : speakLocal(parts[i]);
+          return !!ok;
         }).then(function (ok) {
           if (ok) good++; else bad++;
           return new Promise(function (r) { setTimeout(r, 90); });
@@ -1498,7 +1512,7 @@
   ];
   var SEARCH_TOOL = { type: 'web_search_20250305', name: 'web_search', max_uses: 4 };
   var noSearch = false;
-  var HOME = 'улица Басбатыр 9, Медеуский район, Алматы';
+  var HOME = lsGet('jhome') || '';
   var dstages = [];
   function geocode(q) {
     return fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=ru&q=' + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(function (a) {
@@ -1508,6 +1522,7 @@
   }
   function doRoute(i) {
     var fromQ = i.from || HOME, toQ = i.to;
+    if (!fromQ) return Promise.reject(new Error('не знаю, откуда ехать: назовите адрес отправления'));
     return Promise.all([geocode(fromQ), geocode(toQ)]).then(function (pts) {
       var a = pts[0], b = pts[1];
       return fetch('https://router.project-osrm.org/route/v1/driving/' + a.lon + ',' + a.lat + ';' + b.lon + ',' + b.lat + '?overview=full&geometries=geojson').then(function (r) { return r.json(); }).then(function (j) {
@@ -1630,11 +1645,12 @@
     }
     return step(0).then(function (reply) {
       ldlg.push({ role: 'bot', text: reply, actions: actions, stages: dstages.slice() });
+      saveCurLocal();
       directShow(false);
       local.think = false; refreshCore();
       ll.className = ''; ll.textContent = '';
       offAdd(text, reply, 'done');
-      if (voiceOn) speak(reply);
+      if (voiceOn && KEYS.e) speak(reply);
     }, function (e) {
       ldlg.push({ role: 'bot', text: 'Не получилось: ' + (e && e.message || 'нет связи') + '.', actions: [] });
       directShow(false);
@@ -1664,18 +1680,19 @@
   }
   // окно настроек
   function cfgStatus() {
-    $('cfg-st').textContent = 'Ответы без ноутбука: ' + (hasDirect() ? 'включены' : 'нужен ключ Anthropic') + '. Голос без ноутбука: ' + (KEYS.g ? 'включён' : 'нужен ключ Groq (по желанию)') + '.';
+    $('cfg-st').textContent = 'Ответы без ноутбука: ' + (hasDirect() ? 'включены' : 'нужен ключ Anthropic') + '. Слушать без ноутбука: ' + (KEYS.g ? 'включено' : 'нужен ключ Groq (по желанию)') + '. Говорить без ноутбука: ' + (KEYS.e ? 'включено' : 'нужен ключ ElevenLabs (по желанию, иначе только текст)') + '.';
   }
-  $('b-cfg').onclick = function () { $('cfg-ak').value = ''; $('cfg-gk').value = ''; $('cfg-ak').placeholder = KEYS.a ? 'ключ сохранён (введите новый, чтобы заменить)' : 'не задан'; $('cfg-gk').placeholder = KEYS.g ? 'ключ сохранён (введите новый, чтобы заменить)' : 'не задан'; cfgStatus(); $('cfg').className = 'on'; };
+  $('b-cfg').onclick = function () { $('cfg-ak').value = ''; $('cfg-gk').value = ''; $('cfg-ek').value = ''; $('cfg-ek').placeholder = KEYS.e ? 'ключ сохранён (введите новый, чтобы заменить)' : 'не задан'; $('cfg-ak').placeholder = KEYS.a ? 'ключ сохранён (введите новый, чтобы заменить)' : 'не задан'; $('cfg-gk').placeholder = KEYS.g ? 'ключ сохранён (введите новый, чтобы заменить)' : 'не задан'; cfgStatus(); $('cfg').className = 'on'; };
   $('cfg-x').onclick = function () { $('cfg').className = ''; };
   $('cfg-save').onclick = function () {
-    var a = $('cfg-ak').value.replace(/\s+/g, ''), g = $('cfg-gk').value.replace(/\s+/g, '');
-    if (a) KEYS.a = a; if (g) KEYS.g = g;
+    var a = $('cfg-ak').value.replace(/\s+/g, ''), g = $('cfg-gk').value.replace(/\s+/g, ''), e = $('cfg-ek').value.replace(/\s+/g, '');
+    if (a) KEYS.a = a; if (g) KEYS.g = g; if (e) KEYS.e = e;
+    $('cfg-ek').value = '';
     lsSet('jkeys', JSON.stringify(KEYS));
     $('cfg-ak').value = ''; $('cfg-gk').value = '';
     cfgStatus(); toast('Сохранено на этом устройстве', 2500);
   };
-  $('cfg-clear').onclick = function () { KEYS = {}; lsSet('jkeys', '{}'); $('cfg-ak').placeholder = 'не задан'; $('cfg-gk').placeholder = 'не задан'; cfgStatus(); toast('Ключи удалены', 2500); };
+  $('cfg-clear').onclick = function () { KEYS = {}; $('cfg-ek').placeholder = 'не задан'; lsSet('jkeys', '{}'); $('cfg-ak').placeholder = 'не задан'; $('cfg-gk').placeholder = 'не задан'; cfgStatus(); toast('Ключи удалены', 2500); };
   function sendText(text) {
     if (!online && hasDirect()) { directAsk(text); return; }
     if (!online) { if (!offlineCmd(text)) { offAdd(text, 'Без связи с ПК не разобрать. Сохранил и передам Джарвису, когда ПК будет в сети.', 'queued'); toast('Сохранил. Джарвис выполнит, когда ПК будет в сети.', 4500); } return; }
@@ -1735,46 +1752,92 @@
     if (view === 'amb') setView('ctl');
     clearStage();
     setTimeout(function () { try { $('text').focus(); } catch (e) {} }, 60);
-    apiJson('POST', '/api/new', {}).then(function () { rev = -1; poll(); }, function () { toast('Нет связи с компьютером: диалог не создан', 3000); });
+    if (!online) { ldlg = []; curLocal = null; directShow(false); return; }
+    apiJson('POST', '/api/new', {}).then(function () { rev = -1; poll(); }, function () { ldlg = []; curLocal = null; directShow(false); });
   };
   $('b-pc').onclick = function () { apiJson('POST', '/api/show', {}).then(function () { toast('Окно открыто на компьютере', 1800); }, function () {}); };
+  // ---------- история: тонкие строки, нажал и попал в диалог ----------
+  var curLocal = null; // номер текущего диалога, который ведётся на устройстве
+  function localList() { return jget('jlocal') || []; }
+  function localSave(l) {
+    l.sort(function (x, y) { return y.updated - x.updated; });
+    lsSet('jlocal', JSON.stringify(l.slice(0, 20)));
+  }
+  function saveCurLocal() {
+    if (!ldlg.length) return;
+    var l = localList(), d = null, i;
+    for (i = 0; i < l.length; i++) if (l[i].id === curLocal) d = l[i];
+    if (!d) { curLocal = 'l' + Date.now(); d = { id: curLocal, title: '', updated: 0, messages: [] }; l.push(d); }
+    d.title = d.title || (ldlg[0].text || '').slice(0, 80);
+    d.updated = Date.now();
+    d.messages = ldlg.slice(-60).map(function (x) { return { role: x.role, text: x.text, actions: x.actions || [] }; });
+    localSave(l);
+  }
+  function openLocalCopy(d, title) {
+    ldlg = d.messages.map(function (x) { return { role: x.role, text: x.text, actions: x.actions || [] }; });
+    curLocal = d.id && /^l/.test(d.id) ? d.id : null;
+    clearStage();
+    setView('ctl');
+    directShow(false);
+    $('drawer').className = 'closed';
+    setTimeout(function () { try { $('text').focus(); } catch (e) {} }, 400);
+  }
+  function cacheServerDialogs(list) {
+    var idx = jget('jdcidx') || {}, todo = list.slice(0, 10).filter(function (it) { return idx[it.id] !== it.updated; });
+    (function next() {
+      var it = todo.shift();
+      if (!it || !online) return;
+      apiJson('GET', '/api/dialog?id=' + encodeURIComponent(it.id)).then(function (d) {
+        if (d && d.messages) { lsSet('jdc_' + it.id, JSON.stringify(d.messages)); idx[it.id] = it.updated; lsSet('jdcidx', JSON.stringify(idx)); }
+        setTimeout(next, 200);
+      }, function () {});
+    })();
+  }
+  function fmtWhen(t) { return new Date(t).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+  function row(title, meta, cls, fn) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = cls || '';
+    b.appendChild(el('b', '', title));
+    b.appendChild(el('small', '', meta));
+    b.onclick = fn;
+    return b;
+  }
   $('b-hist').onclick = function () {
     var d = $('drawer');
     if (d.className.indexOf('closed') < 0) { d.className = 'closed'; return; }
     function fill(list, fromCache) {
       var box = $('dlist');
       box.innerHTML = '';
-      var ol = offList().slice().reverse();
-      if (ol.length) {
-        box.appendChild(el('div', 'empty', 'Команды без связи с ПК'));
-        ol.forEach(function (o) {
-          var b = document.createElement('button');
-          b.type = 'button'; b.className = 'off';
-          b.appendChild(el('b', '', o.text.length > 70 ? o.text.slice(0, 70) + '…' : o.text));
-          b.appendChild(el('small', '', new Date(o.t).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' · ' + (o.kind === 'done' ? 'выполнено на устройстве' : (o.sent ? 'передано Джарвису' : 'ждёт ПК')) + ' · ' + o.reply));
-          b.onclick = function () { toast(o.reply, 4000); };
-          box.appendChild(b);
-        });
-      }
-      if (fromCache) box.appendChild(el('div', 'empty', 'Ниже последние диалоги с ПК. Открыть их можно, когда ПК в сети.'));
-      if (!list.length && !ol.length) box.appendChild(el('div', '', 'Пока пусто.'));
-      list.forEach(function (it) {
-        var b = document.createElement('button');
-        b.type = 'button';
-        b.className = it.current ? 'cur' : '';
-        var t = el('b', '', it.title);
-        var s = el('small', '', (it.current ? 'ОТКРЫТ · ' : '') + new Date(it.updated).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' · сообщений: ' + it.n);
-        b.appendChild(t); b.appendChild(s);
-        b.onclick = function () {
-          if (!online) { toast('Открыть диалог можно, когда ПК в сети.', 3000); return; }
-          stopSpeech();
-          apiJson('POST', '/api/open', { id: it.id }).then(function () { clearStage(); rev = -1; $('drawer').className = 'closed'; poll(); }, function () {});
-        };
-        box.appendChild(b);
+      var any = false;
+      // что ещё ждёт ноутбука
+      offList().filter(function (o) { return o.kind === 'queued' && !o.sent; }).reverse().forEach(function (o) {
+        any = true;
+        box.appendChild(row(o.text, 'ждёт ПК · ' + fmtWhen(o.t), 'pend', function () { toast('Эта команда уйдёт Джарвису, когда ноутбук будет в сети.', 3000); }));
       });
+      // диалоги, которые велись на устройстве
+      localList().forEach(function (it) {
+        any = true;
+        box.appendChild(row(it.title || 'Диалог', fmtWhen(it.updated) + ' · ' + it.messages.length + ' · на устройстве', it.id === curLocal && !online ? 'cur' : '', function () { stopSpeech(); openLocalCopy(it); }));
+      });
+      // диалоги с ноутбука
+      list.forEach(function (it) {
+        any = true;
+        var meta = (it.current && online ? 'ОТКРЫТ · ' : '') + fmtWhen(it.updated) + ' · ' + it.n;
+        box.appendChild(row(it.title || 'Диалог', meta, it.current && online ? 'cur' : '', function () {
+          stopSpeech();
+          if (online) {
+            apiJson('POST', '/api/open', { id: it.id }).then(function () { clearStage(); rev = -1; setView('ctl'); $('drawer').className = 'closed'; poll(); setTimeout(function () { try { $('text').focus(); } catch (e) {} }, 500); }, function () { toast('Не получилось открыть диалог', 3000); });
+            return;
+          }
+          var c = jget('jdc_' + it.id);
+          if (!c) { toast('Этот диалог ещё не сохранён на устройстве. Откройте историю при включённом ноутбуке.', 4500); return; }
+          openLocalCopy({ id: 'c' + it.id, messages: c });
+        }));
+      });
+      if (!any) box.appendChild(el('div', '', 'Пока пусто.'));
       d.className = '';
     }
-    apiJson('GET', '/api/history').then(function (list) { lsSet('jhistlist', JSON.stringify(list)); fill(list, false); }, function () { fill(jget('jhistlist') || [], true); });
+    apiJson('GET', '/api/history').then(function (list) { lsSet('jhistlist', JSON.stringify(list)); fill(list, false); cacheServerDialogs(list); }, function () { fill(jget('jhistlist') || [], true); });
   };
   $('dclose').onclick = function () { $('drawer').className = 'closed'; };
 
