@@ -20,14 +20,28 @@
     for (var k in (extra || {})) h[k] = extra[k];
     return h;
   }
+  // Запасной адрес для мобильного интернета: временный туннель, который панель запомнила дома.
+  var TUN = '';
+  try { TUN = localStorage.getItem('ptunnel') || ''; } catch (e) {}
+  var useTun = false;
   function api(method, path, data, raw) {
-    var opt = { method: method, headers: hdr(), credentials: BASE ? 'omit' : 'same-origin' };
+    if (HOSTED && TUN) {
+      var first = useTun ? TUN : BASE, second = useTun ? BASE : TUN;
+      return api1(first, method, path, data, raw).then(function (r) { return r; }, function (e) {
+        if (path !== '/api/state' && !useTun) throw e;
+        return api1(second, method, path, data, raw).then(function (r) { useTun = !useTun; return r; });
+      });
+    }
+    return api1(BASE, method, path, data, raw);
+  }
+  function api1(base, method, path, data, raw) {
+    var opt = { method: method, headers: hdr(), credentials: base ? 'omit' : 'same-origin' };
     if (raw) { opt.body = raw; opt.headers['Content-Type'] = 'application/octet-stream'; }
     else if (data) { opt.body = JSON.stringify(data); opt.headers['Content-Type'] = 'application/json'; }
     return new Promise(function (resolve, reject) {
       var done = false;
       var t = setTimeout(function () { if (!done) { done = true; reject(new Error('timeout')); } }, path === '/api/state' ? 6000 : 40000);
-      fetch(BASE + path, opt).then(function (r) {
+      fetch(base + path, opt).then(function (r) {
         if (done) return;
         done = true; clearTimeout(t);
         resolve(r);
@@ -819,6 +833,7 @@
       $('login').className = '';
       online = true;
       lastState = s;
+      if (HOSTED && s.tunnel && s.tunnel !== TUN) { TUN = s.tunnel; try { localStorage.setItem('ptunnel', TUN); } catch (e) {} }
       accent = s.accentHex || accent;
       body.style.setProperty('--a', accent);
       $('dot').className = 'dot ok';
