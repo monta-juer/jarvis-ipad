@@ -892,7 +892,7 @@
       online = false;
       loadedExtra = false;
       $('dot').className = 'dot bad';
-      $('conn').textContent = 'ПК НЕ В СЕТИ · АВТОНОМНО';
+      $('conn').textContent = hasDirect() ? 'ПК НЕ В СЕТИ · ОТВЕЧАЮ САМ' : 'ПК НЕ В СЕТИ · АВТОНОМНО';
       pollTimer = setTimeout(poll, 3000);
     });
     // из Control возвращаемся в Ambient, когда долго ничего не происходит
@@ -1261,7 +1261,7 @@
     var parts = t.replace(/\s+/g, ' ').match(/[^.!?…]+[.!?…]*\s*/g) || [t];
     var out = [], cur = '';
     parts.forEach(function (p) {
-      if (cur && (cur + p).length > 230) { out.push(cur.trim()); cur = ''; }
+      if (cur && (cur + p).length > 190) { out.push(cur.trim()); cur = ''; }
       cur += p;
     });
     if (cur.trim()) out.push(cur.trim());
@@ -1273,7 +1273,11 @@
       return r.arrayBuffer();
     }).then(function (buf) {
       return URL.createObjectURL(new Blob([buf], { type: 'audio/mpeg' }));
-    }).catch(function () { return null; });
+    }).catch(function () {
+      // ПК недоступен: голос берём напрямую из интернета (Google Translate TTS), чтобы звучало и без ноутбука.
+      if (!online) return 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ru&q=' + encodeURIComponent(String(text).slice(0, 200));
+      return null;
+    });
   }
   // Играет один кусок. true = прозвучал, false = не получилось (нет звука, ошибка, остановили).
   function playOne(url, token) {
@@ -1510,9 +1514,9 @@
         if (!j.routes || !j.routes.length) throw new Error('маршрут не построился');
         var rt = j.routes[0], km = Math.round(rt.distance / 100) / 10, min = Math.round(rt.duration / 60);
         var line = rt.geometry.coordinates.map(function (c) { return [c[1], c[0]]; });
-        dstages.push({ type: 'route', title: 'Маршрут: ' + b.label, url: 'https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=' + a.lat + ',' + a.lon + ';' + b.lat + ',' + b.lon, route: { from: a, to: b, line: line, km: km, min: min } });
+        dstages.push({ type: 'url', title: 'Маршрут: ' + b.label, url: 'https://2gis.kz/almaty/directions/points/' + a.lon + '%2C' + a.lat + '%7C' + b.lon + '%2C' + b.lat });
         loadStages(dstages.slice(), false);
-        return 'Маршрут построен и показан на карте: ' + a.label + ' → ' + b.label + ', ' + km + ' км, около ' + min + ' минут на машине (без учёта пробок).';
+        return 'Маршрут открыт на экране в 2ГИС: ' + a.label + ' → ' + b.label + '. Точное время и расстояние с учётом пробок видны в самом 2ГИС. Для справки, без пробок по дорогам примерно ' + km + ' км и ' + min + ' минут, но выбери вариант по карте 2ГИС, он может отличаться.';
       });
     });
   }
@@ -1555,7 +1559,7 @@
     var s = 'Ты Джарвис, личный голосовой помощник пользователя из Алматы. Сейчас ты работаешь прямо с телефона или iPad, ноутбук недоступен. ' +
       'Отвечай по-русски, коротко и по делу, обычным разговорным текстом без разметки и списков со звёздочками. ' +
       'Ты умеешь: отвечать на вопросы, управлять задачами пользователя (add_task, list_tasks, complete_task, delete_task), искать в интернете (web_search) для цен, новостей и фактов, показывать таблицу сравнения (show_table) и строить маршрут на карте (show_route). Задачу добавляй сразу, не переспрашивай. Для сравнений сначала найди данные, затем покажи таблицу и коротко назови итог. ' +
-      'Открывать сайты и программы на компьютере ты сейчас не можешь: если просят, коротко скажи, что это доступно, когда ноутбук включён. Не выдумывай цены и факты, ссылайся на найденное. ' +
+      'Открывать сайты и программы на компьютере ты сейчас не можешь: если просят, коротко скажи, что это доступно, когда ноутбук включён. Не выдумывай цены и факты, ссылайся на найденное. Пометки «Системная пометка» в истории показывают, что поиск и действия правда были выполнены: не отрицай этого и не извиняйся за то, что было сделано. В своих ответах такие пометки не пиши. ' +
       'Сегодня ' + days[n.getDay()] + ', ' + today() + ', время ' + pad(n.getHours()) + ':' + pad(n.getMinutes()) + '.';
     var act = vis().filter(function (x) { return !isDone(x); }).slice(0, 25);
     if (act.length) s += '\nТекущие задачи пользователя:\n' + act.map(function (x) { return '- ' + x.text + (dueLabel(x) ? ' (' + dueLabel(x) + ')' : ''); }).join('\n');
@@ -1592,7 +1596,11 @@
     local.think = true; refreshCore();
     var ll = $('liveline'); ll.className = 'on'; ll.textContent = 'Думаю...';
     var hist = [];
-    ldlg.slice(0, -1).slice(-12).forEach(function (m) { hist.push({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text }); });
+    ldlg.slice(0, -1).slice(-12).forEach(function (m) {
+      var c = m.text;
+      if (m.role !== 'user' && m.actions && m.actions.length) c += '\n[Системная пометка: в этом ответе действительно выполнено: ' + m.actions.join('; ') + ']';
+      hist.push({ role: m.role === 'user' ? 'user' : 'assistant', content: c });
+    });
     // начало истории всегда с реплики пользователя
     while (hist.length && hist[0].role !== 'user') hist.shift();
     var msgs = hist.concat([{ role: 'user', content: text }]);
