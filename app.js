@@ -582,18 +582,21 @@
   function renderNewsTab() {
     var box = $('news'); box.innerHTML = '';
     box.className = newsKey === 'ff' ? '' : 'cols';
-    $('nupd').textContent = nx && nx.updated ? 'обновлено ' + agoMs(nx.updated) : '';
+    $('nupd').textContent = nx && nx.updated ? 'неделя с ' + (nx.week ? new Date(nx.week).getDate() + ' ' + MS[new Date(nx.week).getMonth()] : '') + ' · обновлено ' + agoMs(nx.updated) : '';
     if (newsKey === 'ff') { renderFF(box); return; }
     var items = (nx && nx.tabs && nx.tabs[newsKey]) || [];
     var raw = !items.length && rawCache[newsKey];
     if (raw) items = raw;
     if (!items.length) { box.appendChild(el('div', 'empty', 'Важных новостей пока нет. Они появятся, когда компьютер будет в сети: он отбирает только то, что может двигать BTC, тенге и евро/доллар.')); return; }
     if (raw) box.appendChild(el('div', 'empty rawnote', 'Компьютер не в сети: это обычные заголовки без отбора и стрелок.'));
+    var lastDayN = '';
     items.forEach(function (n) {
+      var dk = ymd(new Date(n.d));
+      if (dk !== lastDayN) { lastDayN = dk; var dd = new Date(n.d); box.appendChild(el('h5', dk === today() ? 'now' : '', (dk === today() ? 'Сегодня · ' : '') + DFULL[dd.getDay()] + ', ' + dd.getDate() + ' ' + MG[dd.getMonth()])); }
       var a = el('div', 'ni');
       a.appendChild(thumb(n, newsKey));
       var tx = el('div', 'nt'); tx.appendChild(el('b', '', n.ru));
-      tx.appendChild(el('small', '', (n.src ? n.src + ' · ' : '') + agoMs(n.d)));
+      tx.appendChild(el('small', '', (n.src ? n.src + ' · ' : '') + (n.raw ? agoMs(n.d) : pad(new Date(n.d).getHours()) + ':' + pad(new Date(n.d).getMinutes()))));
       if (n.b || n.k || n.e) { tx.appendChild(impacts(n)); if (n.why) tx.appendChild(el('small', 'why', n.why)); }
       a.appendChild(tx);
       a.onclick = function () { if (n.raw) window.open(n.l, '_blank'); else openReader(n, newsKey); };
@@ -613,7 +616,7 @@
   function prefetchArticles() {
     if (!nx || !nx.tabs) return;
     var ids = [];
-    ['kz', 'world', 'crypto'].forEach(function (k) { (nx.tabs[k] || []).forEach(function (n) { ids.push(n.id); }); });
+    ['kz', 'world', 'crypto'].forEach(function (k) { (nx.tabs[k] || []).slice(0, 40).forEach(function (n) { ids.push(n.id); }); });
     var i;
     try { for (i = localStorage.length - 1; i >= 0; i--) { var key = localStorage.key(i); if (key && (key.indexOf('jart_') === 0 || (key.indexOf('jart2_') === 0 && ids.indexOf(key.slice(6)) < 0))) localStorage.removeItem(key); } } catch (e) {}
     var todo = ids.filter(function (id) { return !lsGet('jart2_' + id); });

@@ -525,3 +525,12 @@ body.embed #app, body.embed #core, body.embed #stars { display: none; }
 @media (max-width: 600px) { .wmode { max-width: none; -webkit-flex: none; flex: none; } #ambmodes button { padding: 7px 12px; } }
 
 @media (max-width: 600px) { .wmode { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 6px 12px; } .wmode h4 { margin: 0 14px 0 0; } #ambmodes button { margin: 0 6px 0 0; } }
+
+/* плашка «Режим» на планшете: кнопки во всю ширину, как список */
+@media (min-width: 601px) {
+  #ambmodes { display: block; }
+  #ambmodes button { display: block; width: 100%; margin: 0 0 6px; padding: 10px 12px; text-align: left; font-size: 12px; letter-spacing: 2px; text-transform: uppercase; border-left: 3px solid var(--a); }
+  #ambmodes button:last-child { margin-bottom: 0; }
+  .wmode { -webkit-flex: .7; flex: .7; max-width: 210px; }
+}
+#news h5 { break-after: avoid; -webkit-column-break-after: avoid; margin-top: 14px; column-span: all; -webkit-column-span: all; }
