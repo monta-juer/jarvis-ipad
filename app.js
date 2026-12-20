@@ -1280,6 +1280,11 @@
       return null;
     });
   }
+  function shortSpeech(t) {
+    var s = String(t).replace(/\s+/g, ' ').match(/[^.!?…]+[.!?…]*/g) || [t], o = '';
+    for (var i = 0; i < s.length && i < 2; i++) { if (o && (o + s[i]).length > 260) break; o += s[i]; }
+    return (o || String(t)).slice(0, 300).trim();
+  }
   function elevenSpeech(text) {
     return fetch('https://api.elevenlabs.io/v1/text-to-speech/' + (KEYS.vid || 'pNInz6obpgDQGcFmaJgB') + '?output_format=mp3_44100_64', {
       method: 'POST',
@@ -1573,6 +1578,7 @@
     var days = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
     var s = 'Ты Джарвис, личный голосовой помощник пользователя из Алматы. Сейчас ты работаешь прямо с телефона или iPad, ноутбук недоступен. ' +
       'Отвечай по-русски, коротко и по делу, обычным разговорным текстом без разметки и списков со звёздочками. ' +
+      'ЭКОНОМИЯ: отвечай ровно на заданный вопрос, без вступлений, повторов вопроса и лишних слов. Простой вопрос: одна короткая фраза. Поиск или цены: скажи, что нашёл, и одну-две фразы о главном. Сравнение: покажи таблицу, назови, по каким параметрам сравнил, и в одной фразе честно скажи, какой вариант лучше и почему. Максимум 3 коротких предложения, подробности только если пользователь прямо попросил. ' +
       'Ты умеешь: отвечать на вопросы, управлять задачами пользователя (add_task, list_tasks, complete_task, delete_task), искать в интернете (web_search) для цен, новостей и фактов, показывать таблицу сравнения (show_table) и строить маршрут на карте (show_route). Задачу добавляй сразу, не переспрашивай. Для сравнений сначала найди данные, затем покажи таблицу и коротко назови итог. ' +
       'Открывать сайты и программы на компьютере ты сейчас не можешь: если просят, коротко скажи, что это доступно, когда ноутбук включён. Не выдумывай цены и факты, ссылайся на найденное. Пометки «Системная пометка» в истории показывают, что поиск и действия правда были выполнены: не отрицай этого и не извиняйся за то, что было сделано. В своих ответах такие пометки не пиши. ' +
       'Сегодня ' + days[n.getDay()] + ', ' + today() + ', время ' + pad(n.getHours()) + ':' + pad(n.getMinutes()) + '.';
@@ -1587,7 +1593,7 @@
     return fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': KEYS.a, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-      body: JSON.stringify({ model: DMODEL, max_tokens: 1500, system: directSystem(), tools: noSearch ? DTOOLS : DTOOLS.concat([SEARCH_TOOL]), messages: msgs })
+      body: JSON.stringify({ model: DMODEL, max_tokens: 600, system: directSystem(), tools: noSearch ? DTOOLS : DTOOLS.concat([SEARCH_TOOL]), messages: msgs })
     }).then(function (r) {
       return r.json().then(function (j) {
         if (!r.ok) {
@@ -1650,7 +1656,7 @@
       local.think = false; refreshCore();
       ll.className = ''; ll.textContent = '';
       offAdd(text, reply, 'done');
-      if (voiceOn && KEYS.e) speak(reply);
+      if (voiceOn && KEYS.e) speak(shortSpeech(reply));
     }, function (e) {
       ldlg.push({ role: 'bot', text: 'Не получилось: ' + (e && e.message || 'нет связи') + '.', actions: [] });
       directShow(false);
