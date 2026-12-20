@@ -1488,8 +1488,34 @@
     { name: 'add_task', description: 'Добавить задачу пользователя. Даты в формате ГГГГ-ММ-ДД, считай от сегодняшней даты.', input_schema: { type: 'object', properties: { text: { type: 'string' }, due_date: { type: 'string', description: 'срок (дедлайн)' }, start_date: { type: 'string', description: 'начало периода, если задача на промежуток' }, time: { type: 'string', description: 'ЧЧ:ММ' }, description: { type: 'string' }, daily: { type: 'boolean', description: 'повторять каждый день' } }, required: ['text'] } },
     { name: 'list_tasks', description: 'Показать текущие задачи.', input_schema: { type: 'object', properties: {} } },
     { name: 'complete_task', description: 'Отметить задачу выполненной по части названия.', input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } },
-    { name: 'delete_task', description: 'Удалить задачу по части названия.', input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } }
+    { name: 'delete_task', description: 'Удалить задачу по части названия.', input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } },
+    { name: 'show_table', description: 'Показать пользователю таблицу сравнения на экране (цены, характеристики, варианты). Используй для сравнений.', input_schema: { type: 'object', properties: { title: { type: 'string' }, columns: { type: 'array', items: { type: 'string' } }, rows: { type: 'array', items: { type: 'array', items: { type: 'string' } } }, note: { type: 'string' } }, required: ['title', 'columns', 'rows'] } },
+    { name: 'show_route', description: 'Построить маршрут на карте между двумя местами (на машине). Если откуда не указано, едем из дома пользователя.', input_schema: { type: 'object', properties: { to: { type: 'string', description: 'куда: адрес или название места с городом' }, from: { type: 'string', description: 'откуда, необязательно' } }, required: ['to'] } }
   ];
+  var SEARCH_TOOL = { type: 'web_search_20250305', name: 'web_search', max_uses: 4 };
+  var noSearch = false;
+  var HOME = 'улица Басбатыр 9, Медеуский район, Алматы';
+  var dstages = [];
+  function geocode(q) {
+    return fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=ru&q=' + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(function (a) {
+      if (!a || !a.length) throw new Error('не нашёл место: ' + q);
+      return { lat: parseFloat(a[0].lat), lon: parseFloat(a[0].lon), label: String(a[0].display_name || q).split(',').slice(0, 2).join(',').replace(/^\s+|\s+$/g, '') };
+    });
+  }
+  function doRoute(i) {
+    var fromQ = i.from || HOME, toQ = i.to;
+    return Promise.all([geocode(fromQ), geocode(toQ)]).then(function (pts) {
+      var a = pts[0], b = pts[1];
+      return fetch('https://router.project-osrm.org/route/v1/driving/' + a.lon + ',' + a.lat + ';' + b.lon + ',' + b.lat + '?overview=full&geometries=geojson').then(function (r) { return r.json(); }).then(function (j) {
+        if (!j.routes || !j.routes.length) throw new Error('маршрут не построился');
+        var rt = j.routes[0], km = Math.round(rt.distance / 100) / 10, min = Math.round(rt.duration / 60);
+        var line = rt.geometry.coordinates.map(function (c) { return [c[1], c[0]]; });
+        dstages.push({ type: 'route', title: 'Маршрут: ' + b.label, url: 'https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=' + a.lat + ',' + a.lon + ';' + b.lat + ',' + b.lon, route: { from: a, to: b, line: line, km: km, min: min } });
+        loadStages(dstages.slice(), false);
+        return 'Маршрут построен и показан на карте: ' + a.label + ' → ' + b.label + ', ' + km + ' км, около ' + min + ' минут на машине (без учёта пробок).';
+      });
+    });
+  }
   function findTask(q) {
     q = String(q || '').toLowerCase();
     var l = vis().filter(function (t) { return t.text.toLowerCase().indexOf(q) >= 0; });
@@ -1515,6 +1541,12 @@
       renderTasks(); saveTasks();
       return (name === 'delete_task' ? 'Удалена: ' : 'Выполнена: ') + f.text;
     }
+    if (name === 'show_table') {
+      dstages.push({ type: 'table', title: String(i.title || 'Таблица'), columns: i.columns || [], rows: (i.rows || []).map(function (r) { return r.map(String); }), note: i.note || '' });
+      loadStages(dstages.slice(), false);
+      return 'Таблица показана на экране.';
+    }
+    if (name === 'show_route') return doRoute(i).catch(function (e) { return 'Не получилось: ' + e.message; });
     return 'Неизвестное действие';
   }
   function directSystem() {
@@ -1522,8 +1554,8 @@
     var days = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
     var s = 'Ты Джарвис, личный голосовой помощник пользователя из Алматы. Сейчас ты работаешь прямо с телефона или iPad, ноутбук недоступен. ' +
       'Отвечай по-русски, коротко и по делу, обычным разговорным текстом без разметки и списков со звёздочками. ' +
-      'Ты умеешь отвечать на вопросы из своих знаний и управлять задачами пользователя (инструменты add_task, list_tasks, complete_task, delete_task). Задачу добавляй сразу, не переспрашивай. ' +
-      'Открывать сайты, управлять компьютером и искать в интернете ты сейчас не можешь: если просят, коротко скажи, что это доступно, когда ноутбук включён. Не выдумывай данные. ' +
+      'Ты умеешь: отвечать на вопросы, управлять задачами пользователя (add_task, list_tasks, complete_task, delete_task), искать в интернете (web_search) для цен, новостей и фактов, показывать таблицу сравнения (show_table) и строить маршрут на карте (show_route). Задачу добавляй сразу, не переспрашивай. Для сравнений сначала найди данные, затем покажи таблицу и коротко назови итог. ' +
+      'Открывать сайты и программы на компьютере ты сейчас не можешь: если просят, коротко скажи, что это доступно, когда ноутбук включён. Не выдумывай цены и факты, ссылайся на найденное. ' +
       'Сегодня ' + days[n.getDay()] + ', ' + today() + ', время ' + pad(n.getHours()) + ':' + pad(n.getMinutes()) + '.';
     var act = vis().filter(function (x) { return !isDone(x); }).slice(0, 25);
     if (act.length) s += '\nТекущие задачи пользователя:\n' + act.map(function (x) { return '- ' + x.text + (dueLabel(x) ? ' (' + dueLabel(x) + ')' : ''); }).join('\n');
@@ -1536,10 +1568,14 @@
     return fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': KEYS.a, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-      body: JSON.stringify({ model: DMODEL, max_tokens: 800, system: directSystem(), tools: DTOOLS, messages: msgs })
+      body: JSON.stringify({ model: DMODEL, max_tokens: 1500, system: directSystem(), tools: noSearch ? DTOOLS : DTOOLS.concat([SEARCH_TOOL]), messages: msgs })
     }).then(function (r) {
       return r.json().then(function (j) {
-        if (!r.ok) { var m = (j && j.error && j.error.message) || ('ошибка ' + r.status); throw new Error(r.status === 401 ? 'неверный ключ Anthropic' : m); }
+        if (!r.ok) {
+          var m = (j && j.error && j.error.message) || ('ошибка ' + r.status);
+          if (!noSearch && /web_search|web search/i.test(m)) { noSearch = true; return anthropic(msgs); }
+          throw new Error(r.status === 401 ? 'неверный ключ Anthropic' : m);
+        }
         return j;
       });
     });
@@ -1561,23 +1597,31 @@
     while (hist.length && hist[0].role !== 'user') hist.shift();
     var msgs = hist.concat([{ role: 'user', content: text }]);
     var actions = [];
+    dstages = [];
     function step(n) {
       return anthropic(msgs).then(function (j) {
-        var uses = (j.content || []).filter(function (b) { return b.type === 'tool_use'; });
-        if (j.stop_reason === 'tool_use' && uses.length && n < 5) {
-          msgs.push({ role: 'assistant', content: j.content });
-          var res = uses.map(function (u) {
-            actions.push(({ add_task: 'Задача добавлена', list_tasks: 'Задачи', complete_task: 'Задача выполнена', delete_task: 'Задача удалена' })[u.name] || u.name);
-            return { type: 'tool_result', tool_use_id: u.id, content: runTool(u.name, u.input) };
-          });
-          msgs.push({ role: 'user', content: res });
+        var cont = j.content || [];
+        cont.forEach(function (b) { if (b.type === 'server_tool_use') actions.push('Поиск: ' + String((b.input && b.input.query) || '').slice(0, 60)); });
+        var uses = cont.filter(function (b) { return b.type === 'tool_use'; });
+        if (j.stop_reason === 'pause_turn' && n < 6) {
+          msgs.push({ role: 'assistant', content: cont });
           return step(n + 1);
+        }
+        if (j.stop_reason === 'tool_use' && uses.length && n < 6) {
+          msgs.push({ role: 'assistant', content: cont });
+          return Promise.all(uses.map(function (u) {
+            actions.push(({ add_task: 'Задача добавлена', list_tasks: 'Задачи', complete_task: 'Задача выполнена', delete_task: 'Задача удалена', show_table: 'Таблица', show_route: 'Маршрут' })[u.name] || u.name);
+            return Promise.resolve(runTool(u.name, u.input)).then(function (out) { return { type: 'tool_result', tool_use_id: u.id, content: String(out) }; });
+          })).then(function (res) {
+            msgs.push({ role: 'user', content: res });
+            return step(n + 1);
+          });
         }
         return (j.content || []).filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('\n').replace(/^\s+|\s+$/g, '') || 'Готово.';
       });
     }
     return step(0).then(function (reply) {
-      ldlg.push({ role: 'bot', text: reply, actions: actions });
+      ldlg.push({ role: 'bot', text: reply, actions: actions, stages: dstages.slice() });
       directShow(false);
       local.think = false; refreshCore();
       ll.className = ''; ll.textContent = '';
