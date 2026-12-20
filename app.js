@@ -124,19 +124,6 @@
   }
   setInterval(tick, 5000); tick();
 
-  var WMO = { 0: 'ясно', 1: 'почти ясно', 2: 'переменная облачность', 3: 'пасмурно', 45: 'туман', 48: 'туман', 51: 'морось', 53: 'морось', 55: 'морось', 61: 'дождь', 63: 'дождь', 65: 'сильный дождь', 71: 'снег', 73: 'снег', 75: 'сильный снег', 77: 'снежные зёрна', 80: 'ливень', 81: 'ливень', 82: 'сильный ливень', 85: 'снегопад', 86: 'снегопад', 95: 'гроза', 96: 'гроза с градом', 99: 'гроза с градом' };
-  function weather() {
-    fetch('https://api.open-meteo.com/v1/forecast?latitude=43.25&longitude=76.95&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=auto')
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        var c = j && j.current;
-        if (!c) return;
-        $('w-temp').textContent = Math.round(c.temperature_2m) + '°';
-        $('w-desc').textContent = 'Алматы, ' + (WMO[c.weather_code] || '') + ', ощущается ' + Math.round(c.apparent_temperature) + '°, ветер ' + Math.round(c.wind_speed_10m) + ' км/ч';
-      }, function () {});
-  }
-  weather(); setInterval(weather, 600000);
-
   // ---------- курсы ----------
   function fmt(n, d) { return n == null || isNaN(n) ? '--' : n.toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d }); }
   function arrow(e, v) {
@@ -153,6 +140,8 @@
     arrow($('a-btc'), hr.btc); arrow($('a-eur'), hr.eur); arrow($('a-kzt'), hr.kzt);
     $('r-eur').textContent = fmt(j.eurusd, 4);
     $('r-kzt').textContent = fmt(j.usdkzt, 2) + ' ₸';
+    $('m-btc').textContent = fmt(j.btc, 0); $('m-eur').textContent = fmt(j.eurusd, 4); $('m-kzt').textContent = fmt(j.usdkzt, 2) + ' ₸';
+    arrow($('ma-btc'), hr.btc); arrow($('ma-eur'), hr.eur); arrow($('ma-kzt'), hr.kzt);
   }
   function showCachedRates() {
     try { var c = JSON.parse(lsGet('jrates') || 'null'); if (c) applyRates(c); } catch (e) {}
@@ -189,47 +178,314 @@
   }
   setInterval(rates, 90000);
 
-  // ---------- ежедневные задачи ----------
-  var tasks = [];
-  try { tasks = JSON.parse(lsGet('jtasks') || '[]'); } catch (e) { tasks = []; }
-  function today() { var n = new Date(); return n.getFullYear() + '-' + (n.getMonth() < 9 ? '0' : '') + (n.getMonth() + 1) + '-' + (n.getDate() < 10 ? '0' : '') + n.getDate(); }
+  // ---------- общие помощники ----------
+  var DN = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+  var DFULL = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
+  var MS = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+  var MG = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  var MN = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function parseYmd(s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function addDays(s, n) { var d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); }
+  function today() { return ymd(new Date()); }
+  function jget(k) { try { return JSON.parse(lsGet(k) || 'null'); } catch (e) { return null; } }
+
+  // ---------- погода: сейчас, по часам, неделя ----------
+  var WMO = { 0: 'ясно', 1: 'почти ясно', 2: 'переменная облачность', 3: 'пасмурно', 45: 'туман', 48: 'туман', 51: 'морось', 53: 'морось', 55: 'морось', 56: 'ледяная морось', 57: 'ледяная морось', 61: 'дождь', 63: 'дождь', 65: 'сильный дождь', 66: 'ледяной дождь', 67: 'ледяной дождь', 71: 'снег', 73: 'снег', 75: 'сильный снег', 77: 'снежные зёрна', 80: 'ливень', 81: 'ливень', 82: 'сильный ливень', 85: 'снегопад', 86: 'снегопад', 95: 'гроза', 96: 'гроза с градом', 99: 'гроза с градом' };
+  function wIcon(c) {
+    if (c === 0) return '☀️'; if (c === 1) return '🌤'; if (c === 2) return '⛅'; if (c === 3) return '☁️';
+    if (c === 45 || c === 48) return '🌫';
+    if (c >= 51 && c <= 57) return '🌦';
+    if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) return '🌧';
+    if ((c >= 71 && c <= 77) || c === 85 || c === 86) return '❄️';
+    if (c >= 95) return '⛈';
+    return '·';
+  }
+  var wx = jget('jwx');
+  function wxLoad() {
+    fetch('https://api.open-meteo.com/v1/forecast?latitude=43.25&longitude=76.95&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m&hourly=temperature_2m,precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset&timezone=auto&forecast_days=7')
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || !j.current || !j.daily) return;
+        wx = { t: Date.now(), j: j };
+        lsSet('jwx', JSON.stringify(wx));
+        wxRender();
+      }, function () {});
+  }
+  function wxRender() {
+    if (!wx || !wx.j) return;
+    var j = wx.j, c = j.current, d = j.daily;
+    $('w-temp').textContent = Math.round(c.temperature_2m) + '°';
+    $('w-ico').textContent = wIcon(c.weather_code);
+    $('w-desc').textContent = 'Алматы, ' + (WMO[c.weather_code] || '') + ', ощущается ' + Math.round(c.apparent_temperature) + '°';
+    var mini = $('w-mini'); mini.innerHTML = '';
+    for (var i = 1; i < 4 && i < d.time.length; i++) {
+      var m = el('div', 'wm');
+      m.appendChild(el('span', '', DN[parseYmd(d.time[i]).getDay()]));
+      m.appendChild(el('b', '', wIcon(d.weather_code[i])));
+      m.appendChild(el('span', '', Math.round(d.temperature_2m_max[i]) + '°'));
+      mini.appendChild(m);
+    }
+    // страница «Погода»
+    $('wp-temp').textContent = Math.round(c.temperature_2m) + '°';
+    $('wp-ico').textContent = wIcon(c.weather_code);
+    $('wp-desc').textContent = (WMO[c.weather_code] || '') + ' · ощущается ' + Math.round(c.apparent_temperature) + '°';
+    var sr = (d.sunrise[0] || '').slice(11, 16), ss = (d.sunset[0] || '').slice(11, 16);
+    $('wp-facts').innerHTML = '';
+    [['Ветер', Math.round(c.wind_speed_10m) + ' км/ч'], ['Влажность', Math.round(c.relative_humidity_2m) + '%'], ['Восход', sr], ['Закат', ss]].forEach(function (f) {
+      var b = el('div', 'fact'); b.appendChild(el('span', '', f[0])); b.appendChild(el('b', '', f[1])); $('wp-facts').appendChild(b);
+    });
+    // по часам: ближайшие сутки с шагом 3 часа
+    var hb = $('wp-hours'); hb.innerHTML = '';
+    var nowH = new Date().toISOString().slice(0, 13); var h = j.hourly, start = 0, k;
+    var lt = ymd(new Date()) + 'T' + pad(new Date().getHours());
+    for (k = 0; k < h.time.length; k++) { if (h.time[k].slice(0, 13) >= lt) { start = k; break; } }
+    for (k = start; k < start + 24 && k < h.time.length; k += 3) {
+      var hc = el('div', 'hr');
+      hc.appendChild(el('span', '', h.time[k].slice(11, 16)));
+      hc.appendChild(el('b', '', wIcon(h.weather_code[k])));
+      hc.appendChild(el('em', '', Math.round(h.temperature_2m[k]) + '°'));
+      hc.appendChild(el('small', '', (h.precipitation_probability[k] || 0) + '%'));
+      hb.appendChild(hc);
+    }
+    // неделя
+    var wk = $('wp-week'); wk.innerHTML = '';
+    var minAll = Math.min.apply(null, d.temperature_2m_min), maxAll = Math.max.apply(null, d.temperature_2m_max), span = Math.max(1, maxAll - minAll);
+    for (var q = 0; q < d.time.length; q++) {
+      var dd = parseYmd(d.time[q]);
+      var card = el('div', 'day' + (q === 0 ? ' now' : ''));
+      card.appendChild(el('span', 'dn', q === 0 ? 'сегодня' : DN[dd.getDay()]));
+      card.appendChild(el('small', '', dd.getDate() + ' ' + MS[dd.getMonth()]));
+      card.appendChild(el('b', 'di', wIcon(d.weather_code[q])));
+      var rng = el('div', 'rng'), fill = el('i', '');
+      fill.style.left = ((d.temperature_2m_min[q] - minAll) / span * 100) + '%';
+      fill.style.right = ((maxAll - d.temperature_2m_max[q]) / span * 100) + '%';
+      rng.appendChild(fill); card.appendChild(rng);
+      card.appendChild(el('em', '', Math.round(d.temperature_2m_max[q]) + '° / ' + Math.round(d.temperature_2m_min[q]) + '°'));
+      var pr = d.precipitation_probability_max[q] || 0, mm = d.precipitation_sum[q] || 0;
+      card.appendChild(el('small', 'pp' + (pr >= 50 ? ' hi' : ''), (mm >= 0.1 ? mm.toFixed(1) + ' мм · ' : '') + pr + '%'));
+      card.appendChild(el('small', '', (WMO[d.weather_code[q]] || '') + ' · ' + Math.round(d.wind_speed_10m_max[q]) + ' км/ч'));
+      wk.appendChild(card);
+    }
+  }
+
+  // ---------- задачи ----------
+  var tasks = jget('jtasks') || [];
+  function normTask(t) {
+    if (t.u === undefined) { t.u = 0; if (t.daily === undefined) t.daily = true; }
+    t.due = t.due || ''; t.time = t.time || ''; t.done = !!t.done; t.daily = !!t.daily; t.doneDay = t.doneDay || '';
+    return t;
+  }
+  tasks = tasks.map(normTask);
   function cacheTasks() { lsSet('jtasks', JSON.stringify(tasks)); }
-  // Задачи всегда сохраняются на iPad; на компьютер уходят, когда он в сети.
+  function vis() { return tasks.filter(function (t) { return !t.del; }); }
+  function isDone(t) { return t.daily ? t.doneDay === today() : t.done; }
+  function overdue(t) { return !t.daily && !isDone(t) && t.due && t.due < today(); }
+  function sortKey(t) { return (t.due || '9999-99-99') + (t.time || '99:99'); }
+  function bySoon(a, b) { return sortKey(a) < sortKey(b) ? -1 : sortKey(a) > sortKey(b) ? 1 : 0; }
+  function dueLabel(t) {
+    if (t.daily) return 'каждый день' + (t.time ? ' ' + t.time : '');
+    if (!t.due) return t.time || '';
+    var td = today(), l;
+    if (t.due === td) l = 'сегодня'; else if (t.due === addDays(td, 1)) l = 'завтра'; else if (t.due === addDays(td, -1)) l = 'вчера';
+    else { var d = parseYmd(t.due); l = DN[d.getDay()] + ', ' + d.getDate() + ' ' + MS[d.getMonth()]; }
+    return l + (t.time ? ' ' + t.time : '');
+  }
+  // Задачи всегда сохраняются на устройстве; на компьютер уходят, когда он в сети.
   function syncTasks() {
     if (!online) return;
-    apiJson('POST', '/api/tasks', { tasks: tasks }).then(function (l) { tasks = l; cacheTasks(); lsSet('jtasks_dirty', '0'); renderTasks(); }, function () {});
+    apiJson('POST', '/api/tasks', { tasks: tasks }).then(function (l) { tasks = l.map(normTask); cacheTasks(); lsSet('jtasks_dirty', '0'); renderTasks(); }, function () {});
   }
   function saveTasks() { cacheTasks(); lsSet('jtasks_dirty', '1'); syncTasks(); }
-  function renderTasks() {
-    var box = $('tasks'), td = today();
-    var left = tasks.filter(function (t) { return t.doneDay !== td; }).length;
-    $('t-cnt').textContent = ' — ' + left;
-    box.innerHTML = '';
-    if (!tasks.length) box.appendChild(el('div', 'small', 'Задач нет'));
-    tasks.forEach(function (t, i) {
-      var done = t.doneDay === td;
-      var row = el('div', 'task' + (done ? ' done' : ''));
-      var cb = el('span', 'cb', done ? '✓' : '');
-      var tx = el('span', 'tx', t.text);
-      var del = el('button', 'del', '×');
-      row.onclick = function () { t.doneDay = done ? '' : td; renderTasks(); saveTasks(); };
-      del.onclick = function (e) { e.stopPropagation(); tasks.splice(i, 1); renderTasks(); saveTasks(); };
-      row.appendChild(cb); row.appendChild(tx); row.appendChild(del);
-      box.appendChild(row);
-    });
-  }
   function loadTasks() {
     if (lsGet('jtasks_dirty') === '1') { syncTasks(); return; }
-    apiJson('GET', '/api/tasks').then(function (l) { tasks = l; cacheTasks(); renderTasks(); }, function () {});
+    apiJson('GET', '/api/tasks').then(function (l) { tasks = l.map(normTask); cacheTasks(); renderTasks(); }, function () {});
   }
-  $('task-btn').onclick = function () {
-    var v = $('task-in').value.replace(/^\s+|\s+$/g, '');
+  function toggleTask(t) {
+    if (t.daily) t.doneDay = isDone(t) ? '' : today(); else t.done = !t.done;
+    t.u = Date.now(); renderTasks(); saveTasks();
+  }
+  function removeTask(t) { t.del = true; t.u = Date.now(); renderTasks(); saveTasks(); }
+  var editId = null, selDay = '';
+  function taskRow(t) {
+    var done = isDone(t);
+    if (editId === t.id) {
+      var ed = el('div', 'task edit');
+      var ti = el('input', 'ei'); ti.type = 'text'; ti.value = t.text;
+      var di = el('input', 'ed'); di.type = 'date'; di.value = t.due;
+      var tm = el('input', 'et'); tm.type = 'time'; tm.value = t.time;
+      var ok = el('button', '', 'ОК'), no = el('button', '', 'ОТМЕНА');
+      ok.onclick = function () {
+        var v = ti.value.replace(/^\s+|\s+$/g, ''); if (!v) return;
+        t.text = v; t.due = di.value || ''; t.time = tm.value || ''; t.u = Date.now(); editId = null; renderTasks(); saveTasks();
+      };
+      no.onclick = function () { editId = null; renderTasks(); };
+      ed.appendChild(ti); ed.appendChild(di); ed.appendChild(tm); ed.appendChild(ok); ed.appendChild(no);
+      return ed;
+    }
+    var row = el('div', 'task' + (done ? ' done' : '') + (overdue(t) ? ' late' : ''));
+    var cb = el('span', 'cb', done ? '✓' : '');
+    var tx = el('span', 'tx', t.text);
+    var ch = el('span', 'chip', dueLabel(t));
+    var del = el('button', 'del', '×');
+    cb.onclick = function (e) { e.stopPropagation(); toggleTask(t); };
+    tx.onclick = function (e) { e.stopPropagation(); if ($('sec').className.indexOf('closed') < 0) { editId = t.id; renderTasks(); } else openSec('tasks'); };
+    del.onclick = function (e) { e.stopPropagation(); removeTask(t); };
+    row.appendChild(cb); row.appendChild(tx); if (ch.textContent) row.appendChild(ch); row.appendChild(del);
+    return row;
+  }
+  function renderTasks() {
+    var td = today(), v = vis(), open = v.filter(function (t) { return !isDone(t); }).sort(bySoon);
+    $('t-cnt').textContent = ' — ' + open.length;
+    var box = $('tasks'); box.innerHTML = '';
+    if (!open.length) box.appendChild(el('div', 'small', v.length ? 'Всё сделано' : 'Задач нет'));
+    open.slice(0, 4).forEach(function (t) {
+      var row = el('div', 'task' + (overdue(t) ? ' late' : ''));
+      var cb = el('span', 'cb', '');
+      var tx = el('span', 'tx', t.text);
+      var ch = el('span', 'chip', dueLabel(t));
+      cb.onclick = function (e) { e.stopPropagation(); toggleTask(t); };
+      row.appendChild(cb); row.appendChild(tx); if (ch.textContent) row.appendChild(ch);
+      box.appendChild(row);
+    });
+    if (open.length > 4) box.appendChild(el('div', 'more', 'ещё ' + (open.length - 4)));
+    if ($('sec').className.indexOf('closed') < 0) { renderCal(); renderTaskList(); }
+  }
+  var calY = new Date().getFullYear(), calM = new Date().getMonth();
+  function renderCal() {
+    var cal = $('cal'); cal.innerHTML = '';
+    var head = el('div', 'calhead');
+    var prev = el('button', '', '‹'), next = el('button', '', '›'), tdb = el('button', 'tdy', 'СЕГОДНЯ');
+    prev.onclick = function () { calM--; if (calM < 0) { calM = 11; calY--; } renderCal(); };
+    next.onclick = function () { calM++; if (calM > 11) { calM = 0; calY++; } renderCal(); };
+    tdb.onclick = function () { var n = new Date(); calY = n.getFullYear(); calM = n.getMonth(); selDay = ''; $('tf-date').value = ''; renderTasks(); };
+    head.appendChild(prev); head.appendChild(el('span', 'cm', MN[calM] + ' ' + calY)); head.appendChild(next); head.appendChild(tdb);
+    cal.appendChild(head);
+    var wd = el('div', 'calwd');
+    ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'].forEach(function (n) { wd.appendChild(el('span', '', n)); });
+    cal.appendChild(wd);
+    var cnt = {};
+    vis().forEach(function (t) { if (!t.daily && t.due && !isDone(t)) cnt[t.due] = (cnt[t.due] || 0) + 1; });
+    var first = new Date(calY, calM, 1), lead = (first.getDay() + 6) % 7, days = new Date(calY, calM + 1, 0).getDate(), td = today();
+    var d = 1 - lead;
+    for (var w = 0; w < 6; w++) {
+      if (d > days) break;
+      var row = el('div', 'calrow');
+      for (var c = 0; c < 7; c++, d++) {
+        var cell = el('div', 'cd');
+        if (d >= 1 && d <= days) {
+          var key = calY + '-' + pad(calM + 1) + '-' + pad(d);
+          cell.appendChild(el('span', '', String(d)));
+          if (cnt[key]) { var dots = el('i', 'dots' + (key < td ? ' late' : ''), cnt[key] > 3 ? '3+' : new Array(cnt[key] + 1).join('•')); cell.appendChild(dots); }
+          if (key === td) cell.className += ' today';
+          if (key === selDay) cell.className += ' sel';
+          (function (k) { cell.onclick = function () { selDay = selDay === k ? '' : k; $('tf-date').value = selDay; renderTasks(); }; })(key);
+        } else cell.className += ' empty';
+        row.appendChild(cell);
+      }
+      cal.appendChild(row);
+    }
+  }
+  function group(box, title, list, cls) {
+    if (!list.length) return;
+    box.appendChild(el('h5', cls || '', title + ' · ' + list.length));
+    list.forEach(function (t) { box.appendChild(taskRow(t)); });
+  }
+  function renderTaskList() {
+    var box = $('tl'); box.innerHTML = '';
+    var td = today(), v = vis();
+    if (selDay) {
+      var d = parseYmd(selDay);
+      var hd = el('div', 'dayhead', DFULL[d.getDay()] + ', ' + d.getDate() + ' ' + MG[d.getMonth()]);
+      var all = el('button', '', 'ВСЕ ЗАДАЧИ'); all.onclick = function () { selDay = ''; $('tf-date').value = ''; renderTasks(); };
+      hd.appendChild(all); box.appendChild(hd);
+      var dl = v.filter(function (t) { return (t.due === selDay && !t.daily) || (t.daily && selDay === td); }).sort(bySoon);
+      if (!dl.length) box.appendChild(el('div', 'empty', 'На этот день задач нет'));
+      dl.forEach(function (t) { box.appendChild(taskRow(t)); });
+      return;
+    }
+    var un = v.filter(function (t) { return !isDone(t); }).sort(bySoon);
+    group(box, 'Просрочено', un.filter(overdue), 'late');
+    group(box, 'Сегодня', un.filter(function (t) { return !t.daily && t.due === td; }));
+    group(box, 'Каждый день', un.filter(function (t) { return t.daily; }));
+    group(box, 'Скоро', un.filter(function (t) { return !t.daily && t.due > td; }));
+    group(box, 'Без срока', un.filter(function (t) { return !t.daily && !t.due; }));
+    var dn = v.filter(isDone).sort(function (a, b) { return b.u - a.u; }).slice(0, 8);
+    group(box, 'Выполнено', dn, 'dim');
+    if (!v.length) box.appendChild(el('div', 'empty', 'Задач пока нет. Добавьте ниже или скажите Джарвису: «добавь задачу…»'));
+  }
+  var tfDaily = false;
+  $('tf-daily').onclick = function () { tfDaily = !tfDaily; $('tf-daily').className = tfDaily ? 'on' : ''; };
+  $('tf-add').onclick = function () {
+    var v = $('tf-text').value.replace(/^\s+|\s+$/g, '');
     if (!v) return;
-    $('task-in').value = '';
-    tasks.push({ id: 't' + Date.now(), text: v, doneDay: '' });
+    tasks.push({ id: 't' + Date.now(), text: v, due: tfDaily ? '' : $('tf-date').value || '', time: $('tf-time').value || '', done: false, daily: tfDaily, doneDay: '', u: Date.now() });
+    $('tf-text').value = ''; $('tf-time').value = '';
     renderTasks(); saveTasks();
   };
-  $('task-in').onkeydown = function (e) { if (e.keyCode === 13) $('task-btn').onclick(); };
+  $('tf-text').onkeydown = function (e) { if (e.keyCode === 13) $('tf-add').onclick(); };
+
+  // ---------- новости ----------
+  var NEWS = [
+    { k: 'kz', n: 'Казахстан', u: 'https://tengrinews.kz/news.rss' },
+    { k: 'world', n: 'Мир', u: 'https://feeds.bbci.co.uk/russian/rss.xml' },
+    { k: 'crypto', n: 'Крипто (EN)', u: 'https://cointelegraph.com/rss' }
+  ];
+  var newsKey = 'kz';
+  function ago(s) {
+    var t = Date.parse(String(s || '').replace(' ', 'T') + 'Z'); if (isNaN(t)) return '';
+    var m = Math.round((Date.now() - t) / 60000);
+    if (m < 1) return 'только что'; if (m < 60) return m + ' мин назад'; if (m < 1440) return Math.round(m / 60) + ' ч назад';
+    return Math.round(m / 1440) + ' дн назад';
+  }
+  function renderNews(items) {
+    var box = $('news'); box.innerHTML = '';
+    if (!items || !items.length) { box.appendChild(el('div', 'empty', 'Новости появятся, когда будет интернет')); return; }
+    items.forEach(function (n) {
+      var a = el('a', 'ni'); a.href = n.l; a.target = '_blank'; a.rel = 'noopener';
+      if (n.i) { var im = el('img', ''); im.src = n.i; im.alt = ''; im.onerror = function () { if (im.parentNode) im.parentNode.removeChild(im); }; a.appendChild(im); }
+      var tx = el('div', 'nt'); tx.appendChild(el('b', '', n.t)); tx.appendChild(el('small', '', ago(n.d)));
+      a.appendChild(tx); box.appendChild(a);
+    });
+  }
+  function loadNews(k) {
+    newsKey = k;
+    var f = NEWS.filter(function (x) { return x.k === k; })[0];
+    var tabs = $('ntabs'); tabs.innerHTML = '';
+    NEWS.forEach(function (x) {
+      var b = el('button', x.k === k ? 'on' : '', x.n); b.onclick = function () { loadNews(x.k); }; tabs.appendChild(b);
+    });
+    var c = jget('jnews_' + k); renderNews(c ? c.items : null);
+    fetch('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(f.u)).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.items || !j.items.length) return;
+      var items = j.items.slice(0, 14).map(function (x) { return { t: x.title, l: x.link, i: x.thumbnail || (x.enclosure && x.enclosure.link && /\.(jpe?g|png|webp)/i.test(x.enclosure.link) ? x.enclosure.link : ''), d: x.pubDate }; });
+      lsSet('jnews_' + k, JSON.stringify({ t: Date.now(), items: items }));
+      if (newsKey === k) renderNews(items);
+    }, function () {});
+  }
+
+  // ---------- разделы: Задачи, Погода, Рынок ----------
+  var secName = '';
+  function openSec(n) {
+    secName = n;
+    $('sec').className = '';
+    ['tasks', 'weather', 'market'].forEach(function (k) {
+      $('p-' + k).style.display = k === n ? 'block' : 'none';
+      $('s-' + k).className = k === n ? 'on' : '';
+    });
+    if (n === 'tasks') { renderCal(); renderTaskList(); }
+    if (n === 'weather') { wxRender(); wxLoad(); }
+    if (n === 'market') { rates(); loadNews(newsKey); }
+    $('sec-body').scrollTop = 0;
+  }
+  function closeSec() { $('sec').className = 'closed'; editId = null; }
+  ['tasks', 'weather', 'market'].forEach(function (k) { $('s-' + k).onclick = function () { openSec(k); }; });
+  $('sec-x').onclick = closeSec;
+  $('cw').onclick = function () { openSec('weather'); };
+  $('cm').onclick = function () { openSec('market'); };
+  $('ct').onclick = function () { openSec('tasks'); };
+  wxRender(); wxLoad(); setInterval(wxLoad, 600000);
 
   // ---------- выключение компьютера ----------
   var pwrTimer = null;
@@ -355,7 +611,7 @@
       renderModes(s.modes);
       if (!loadedExtra) { loadedExtra = true; rates(); loadTasks(); }
       refreshCore();
-      if (s.rev !== rev) { rev = s.rev; loadDialog(); }
+      if (s.rev !== rev) { rev = s.rev; loadDialog(); loadTasks(); }
       else maybeSpeak();
       pollTimer = setTimeout(poll, s.busy ? 500 : 1500);
     }).catch(function () {

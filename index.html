@@ -54,15 +54,19 @@
     <div id="date"></div>
     <div id="hint">Нажмите на ядро и говорите</div>
     <div id="widgets">
-      <div class="w"><h4>Погода</h4><div class="big" id="w-temp">--</div><div class="small" id="w-desc">Алматы</div></div>
-      <div class="w"><h4>Рынок</h4>
+      <div class="w" id="cw"><h4>Погода</h4>
+        <div class="wrow"><div class="big" id="w-temp">--</div><div class="wico" id="w-ico"></div></div>
+        <div class="small" id="w-desc">Алматы</div>
+        <div id="w-mini"></div>
+      </div>
+      <div class="w" id="cm"><h4>Рынок</h4>
         <div class="rate"><span>BTC / USDT</span><i id="a-btc" class="ar"></i><em id="r-btc">--</em></div>
         <div class="rate"><span>EUR / USD</span><i id="a-eur" class="ar"></i><em id="r-eur">--</em></div>
         <div class="rate"><span>USD / KZT</span><i id="a-kzt" class="ar"></i><em id="r-kzt">--</em></div>
+        <div class="more">новости ›</div>
       </div>
-      <div class="w"><h4>Ежедневные задачи<span id="t-cnt"></span></h4>
+      <div class="w" id="ct"><h4>Задачи<span id="t-cnt"></span></h4>
         <div id="tasks"></div>
-        <div id="taskadd"><input id="task-in" type="text" autocomplete="off" autocapitalize="none" placeholder="Новая задача"><button id="task-btn" type="button">+</button></div>
       </div>
     </div>
     <div id="ambmodes"></div>
@@ -89,6 +93,42 @@
     <div id="pwr-t">Выключить компьютер?</div>
     <div id="pwr-s">Сохраните работу. Включить его с iPad будет нельзя.</div>
     <div class="row"><button id="pwr-no" type="button">ОТМЕНА</button><button id="pwr-yes" type="button">ВЫКЛЮЧИТЬ</button></div>
+  </div>
+</div>
+
+<div id="sec" class="closed">
+  <div id="sec-head">
+    <div id="sec-tabs"><button id="s-tasks" type="button">ЗАДАЧИ</button><button id="s-weather" type="button">ПОГОДА</button><button id="s-market" type="button">РЫНОК</button></div>
+    <span class="sp"></span><button id="sec-x" type="button" title="Закрыть">✕</button>
+  </div>
+  <div id="sec-body">
+    <div id="p-tasks" class="page">
+      <div class="two">
+        <div class="colL"><div id="cal"></div></div>
+        <div class="colR">
+          <div id="tform">
+            <input id="tf-text" type="text" autocomplete="off" autocapitalize="none" placeholder="Новая задача">
+            <div class="trow"><input id="tf-date" type="date"><input id="tf-time" type="time"><button id="tf-daily" type="button">КАЖДЫЙ ДЕНЬ</button><button id="tf-add" type="button">ДОБАВИТЬ</button></div>
+          </div>
+          <div id="tl"></div>
+        </div>
+      </div>
+    </div>
+    <div id="p-weather" class="page">
+      <div class="wp-top"><div id="wp-ico"></div><div><div id="wp-temp">--</div><div id="wp-desc"></div></div><div id="wp-facts"></div></div>
+      <h5>Ближайшие сутки</h5><div id="wp-hours"></div>
+      <h5>Неделя</h5><div id="wp-week"></div>
+    </div>
+    <div id="p-market" class="page">
+      <div id="tiles">
+        <div class="tile"><span>BTC / USDT</span><em id="m-btc">--</em><i id="ma-btc" class="ar"></i></div>
+        <div class="tile"><span>EUR / USD</span><em id="m-eur">--</em><i id="ma-eur" class="ar"></i></div>
+        <div class="tile"><span>USD / KZT</span><em id="m-kzt">--</em><i id="ma-kzt" class="ar"></i></div>
+      </div>
+      <h5>Новости</h5>
+      <div id="ntabs"></div>
+      <div id="news"></div>
+    </div>
   </div>
 </div>
 
