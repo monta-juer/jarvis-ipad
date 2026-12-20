@@ -715,7 +715,8 @@
   ['touchend', 'click'].forEach(function (ev) { document.addEventListener(ev, unlockAudio, true); });
   function stopSpeech() {
     speakToken++;
-    try { ttsEl.pause(); } catch (e) {}
+    try { ttsEl.pause(); ttsEl.removeAttribute('src'); } catch (e) {}
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
     if (curFin) curFin();
     if (local.speak) { local.speak = false; refreshCore(); }
   }
@@ -753,6 +754,7 @@
       curFin = fin;
       ttsEl.onended = function () { fin(true); }; ttsEl.onerror = function () { fin(false); };
       guard = setTimeout(function () { fin(false); }, 90000);
+      if (!voiceOn) return fin(true);
       ttsEl.src = url;
       var p = ttsEl.play();
       if (p && p.catch) p.catch(function () { fin(false); });
