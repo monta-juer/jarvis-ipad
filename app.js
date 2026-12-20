@@ -103,6 +103,8 @@
     $('clock').style.top = (coreBottom + 10) + 'px';
     $('date').style.top = (coreBottom + 10 + 74) + 'px';
     $('hint').style.top = (coreBottom + 10 + 100) + 'px';
+    // Телефон: виджеты идут столбиком под часами и прокручиваются.
+    $('widgets').style.top = window.innerWidth < 600 ? (coreBottom + 10 + 128) + 'px' : '';
   }
   window.addEventListener('resize', function () { placeCore(); resizeMaps(); });
   window.addEventListener('orientationchange', function () { setTimeout(function () { placeCore(); resizeMaps(); }, 350); });
@@ -829,7 +831,11 @@
   // ---------- кнопки ----------
   $('b-new').onclick = function () {
     stopSpeech();
-    apiJson('POST', '/api/new', {}).then(function () { clearStage(); rev = -1; poll(); }, function () {});
+    // Плюс сразу открывает чистый диалог и ставит курсор в строку: можно печатать, не нажимая на ядро.
+    if (view === 'amb') setView('ctl');
+    clearStage();
+    setTimeout(function () { try { $('text').focus(); } catch (e) {} }, 60);
+    apiJson('POST', '/api/new', {}).then(function () { rev = -1; poll(); }, function () { toast('Нет связи с компьютером: диалог не создан', 3000); });
   };
   $('b-pc').onclick = function () { apiJson('POST', '/api/show', {}).then(function () { toast('Окно открыто на компьютере', 1800); }, function () {}); };
   $('b-hist').onclick = function () {

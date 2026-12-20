@@ -180,7 +180,7 @@ body.ctl #ambient > * { pointer-events: none; }
 #mic { color: var(--a); border-color: var(--a); }
 #mic.rec { background: #fff; color: #e5252a; border-color: #e5252a; }
 
-/* компактнее: меньше шрифты, кнопки и ядро */
+/* пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ: пїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅ, пїЅпїЅпїЅпїЅпїЅпїЅ пїЅ пїЅпїЅпїЅпїЅ */
 body { font-size: 13px; }
 #bar { height: 54px; padding-right: 12px; padding-left: 76px; }
 body.amb #bar { padding-left: 18px; }
@@ -214,13 +214,43 @@ body.amb .btns { opacity: 1; pointer-events: auto; }
 h4 { font-size: 10px; letter-spacing: 2px; margin-bottom: 6px; }
 #toast { font-size: 12px; }
 
-/* блоки Ambient выше от нижнего края */
+/* пїЅпїЅпїЅпїЅпїЅ Ambient пїЅпїЅпїЅпїЅ пїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅ */
 #widgets { bottom: 130px; }
 @media (max-aspect-ratio: 1/1) { #widgets { bottom: 130px; } }
 
-/* рынок: названия белым, стрелка часового изменения */
+/* пїЅпїЅпїЅпїЅпїЅ: пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅ, пїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ */
 .rate span { color: #fff; font-weight: bold; letter-spacing: 1px; }
 .rate em.up, .rate em.dn { color: #fff; }
 .rate .ar { font-style: normal; margin-right: 10px; font-size: 11px; white-space: nowrap; color: var(--mute); }
 .rate .ar.up { color: #38d66b; } .rate .ar.dn { color: #ff6b6b; }
 #t-cnt { color: #fff; }
+
+/* РўР•Р›Р•Р¤РћРќ (СѓР·РєРёР№ СЌРєСЂР°РЅ) */
+@media (max-width: 600px) {
+  #app { padding-bottom: constant(safe-area-inset-bottom); padding-bottom: env(safe-area-inset-bottom); }
+  #bar, body.amb #bar { height: auto; -webkit-flex-wrap: wrap; flex-wrap: wrap; padding: 8px 10px 6px 10px; min-height: 48px; }
+  body.ctl #brand { padding-left: 54px; }
+  #brand { -webkit-flex: 1; flex: 1; min-width: 0; }
+  .logo { font-size: 13px; letter-spacing: 3px; }
+  #status { font-size: 9px; letter-spacing: 1px; }
+  #conn { font-size: 8px; letter-spacing: 0; margin-right: 0; max-width: 90px; text-align: right; line-height: 1.2; }
+  .btns { -webkit-flex-basis: 100%; flex-basis: 100%; width: 100%; margin-top: 8px; -webkit-justify-content: space-between; justify-content: space-between; }
+  .ico, #power { -webkit-flex: 1; flex: 1; width: auto; height: 38px; margin: 0 3px; }
+  .btns .ico:first-child { margin-left: 0; } .btns .ico:last-child { margin-right: 0; }
+  #work { padding: 0 8px 8px; }
+  body.has-stage #chatcol { min-width: 0; width: auto; margin: 8px 0 0; }
+  #inputrow input { font-size: 16px; }
+  #clock { font-size: 56px; }
+  #date { font-size: 10px; letter-spacing: 3px; }
+  #hint { font-size: 10px; letter-spacing: 2px; }
+  #widgets { left: 10px; right: 10px; bottom: 56px; display: block; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .w { display: block; max-width: none; margin: 0 0 8px; min-width: 0; min-height: 0; }
+  .w:last-child { display: block; }
+  #tasks { max-height: 120px; }
+  #taskadd input { font-size: 16px; }
+  #ambmodes { bottom: 10px; }
+  #drawer { width: 92%; max-width: none; }
+  #stagecol.full { z-index: 30; }
+  #shead button { padding: 6px 7px; font-size: 9px; }
+  #toast { bottom: 70px; }
+}
