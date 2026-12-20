@@ -1,5 +1,5 @@
 // Кэш оболочки панели: страница открывается и без компьютера (по https).
-var CACHE = 'jarvis-shell-v1';
+var CACHE = 'jarvis-shell-v2';
 var SHELL = ['./', 'app.js', 'app.css', 'icon.png'];
 var ROOT = new URL('./', self.location.href).pathname;
 self.addEventListener('install', function (e) {
@@ -17,11 +17,15 @@ self.addEventListener('fetch', function (e) {
   var nav = req.mode === 'navigate';
   if (nav && url.pathname !== ROOT) return;
   var key = nav ? ROOT : req.url;
+  // Сначала сеть (чтобы обновления доходили сразу), без сети или при зависании: копия из кэша.
   e.respondWith(caches.open(CACHE).then(function (c) {
-    return c.match(key).then(function (hit) {
-      var net = fetch(req).then(function (r) { if (r && r.ok) c.put(key, r.clone()); return r; }).catch(function () { return null; });
-      e.waitUntil(net);
-      return hit || net.then(function (r) { return r || new Response('Компьютер не в сети', { status: 503 }); });
+    var net = new Promise(function (resolve) {
+      var t = setTimeout(function () { resolve(null); }, 4000);
+      fetch(req).then(function (r) { clearTimeout(t); if (r && r.ok) c.put(key, r.clone()); resolve(r); }, function () { clearTimeout(t); resolve(null); });
+    });
+    return net.then(function (r) {
+      if (r) return r;
+      return c.match(key).then(function (hit) { return hit || new Response('Компьютер не в сети', { status: 503 }); });
     });
   }));
 });
