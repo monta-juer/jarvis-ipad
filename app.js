@@ -615,12 +615,12 @@
     var ids = [];
     ['kz', 'world', 'crypto'].forEach(function (k) { (nx.tabs[k] || []).forEach(function (n) { ids.push(n.id); }); });
     var i;
-    try { for (i = localStorage.length - 1; i >= 0; i--) { var key = localStorage.key(i); if (key && key.indexOf('jart_') === 0 && ids.indexOf(key.slice(5)) < 0) localStorage.removeItem(key); } } catch (e) {}
-    var todo = ids.filter(function (id) { return !lsGet('jart_' + id); });
+    try { for (i = localStorage.length - 1; i >= 0; i--) { var key = localStorage.key(i); if (key && (key.indexOf('jart_') === 0 || (key.indexOf('jart2_') === 0 && ids.indexOf(key.slice(6)) < 0))) localStorage.removeItem(key); } } catch (e) {}
+    var todo = ids.filter(function (id) { return !lsGet('jart2_' + id); });
     (function next() {
       var id = todo.shift();
       if (!id || !online) return;
-      apiJson('GET', '/api/article?id=' + id).then(function (a) { lsSet('jart_' + id, JSON.stringify(a)); next(); }, function () { next(); });
+      apiJson('GET', '/api/article?id=' + id).then(function (a) { lsSet('jart2_' + id, JSON.stringify(a)); next(); }, function () { next(); });
     })();
   }
   var newsBusy = false;
@@ -642,20 +642,32 @@
     var body = $('rd-body'); body.innerHTML = '';
     $('reader').className = '';
     $('rd-link').href = n.l || '#';
-    var art = jget('jart_' + n.id);
-    function paint(a) {
+    var art = jget('jart2_' + n.id);
+    function paint(a, failed) {
       body.innerHTML = '';
       var hero = a && a.img ? thumb({ img: a.img }, tab) : placeholder(tab);
       hero.className += ' hero'; body.appendChild(hero);
       body.appendChild(el('h2', '', n.ru));
       body.appendChild(el('small', 'meta', (n.src || '') + ' · ' + agoMs(n.d)));
-      if (n.b || n.k || n.e) { body.appendChild(impacts(n)); if (n.why) body.appendChild(el('div', 'why big', n.why)); }
+      // Строка влияния и кнопка к оригиналу рядом
+      var row = n.b || n.k || n.e ? impacts(n) : el('div', 'imps');
+      if (n.l) { var ob = el('a', 'orig', 'К ОРИГИНАЛУ ↗'); ob.href = n.l; ob.target = '_blank'; ob.rel = 'noopener'; row.appendChild(ob); }
+      body.appendChild(row);
+      if (n.why) body.appendChild(el('div', 'why big', n.why));
+      var sum = (a && a.sum) || '';
+      if (sum) { body.appendChild(el('h6', '', 'Суть')); body.appendChild(el('p', 'sum', sum)); }
       var txt = (a && a.txt) || '';
-      if (txt) txt.split('\n\n').forEach(function (p) { body.appendChild(el('p', '', p)); });
-      else body.appendChild(el('p', 'dim', online ? 'Загружаю текст…' : 'Текст этой новости не сохранён. Откройте её при подключении к компьютеру.'));
+      if (txt) {
+        if (sum || /[A-Za-z]{4}/.test(txt.slice(0, 60))) body.appendChild(el('h6', '', 'Текст источника'));
+        txt.split('\n\n').forEach(function (p2) { body.appendChild(el('p', 'src', p2)); });
+      } else if (!sum) {
+        body.appendChild(el('p', 'dim', failed ? 'Текст не загрузился. Нажмите «К оригиналу», чтобы прочитать на сайте.' : (online ? 'Загружаю текст…' : 'Текст этой новости не сохранён. Откройте её при подключении к компьютеру.')));
+      } else {
+        body.appendChild(el('p', 'dim', 'Полный текст сайт не отдаёт. Нажмите «К оригиналу», чтобы прочитать целиком.'));
+      }
     }
     paint(art);
-    if (!art && online) apiJson('GET', '/api/article?id=' + n.id).then(function (a) { lsSet('jart_' + n.id, JSON.stringify(a)); paint(a); }, function () { paint(null); });
+    if (!art && online) apiJson('GET', '/api/article?id=' + n.id).then(function (a) { lsSet('jart2_' + n.id, JSON.stringify(a)); paint(a, !(a && (a.txt || a.sum))); }, function () { paint(null, true); });
     body.scrollTop = 0;
   }
   $('rd-x').onclick = function () { $('reader').className = 'closed'; };
@@ -1396,6 +1408,8 @@
   if (EMBED) {
     body.className += ' embed';
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSec(); });
+    var zw = window.innerWidth, zz = zw >= 1700 ? 1.5 : zw >= 1400 ? 1.35 : zw >= 1100 ? 1.2 : 1;
+    if (zz > 1) { $('sec').style.zoom = zz; $('reader').style.zoom = zz; }
     var em = /[?&]sec=(\w+)/.exec(location.search);
     openSec(em ? em[1] : 'tasks');
   }

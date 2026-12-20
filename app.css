@@ -512,3 +512,16 @@ body.embed #app, body.embed #core, body.embed #stars { display: none; }
 .w, .task, .ni, .tile, .day, .cd { -webkit-transition: background .25s, opacity .25s, border-color .25s, -webkit-transform .2s; transition: background .25s, opacity .25s, border-color .25s, transform .2s; }
 .w:active, .ni:active { -webkit-transform: scale(.985); transform: scale(.985); }
 #sec-tabs button, #ntabs button { -webkit-transition: background .25s, color .25s; transition: background .25s, color .25s; }
+
+/* плашка «Режим» в ряду карточек, кнопка читалки к оригиналу */
+.wmode { -webkit-flex: .55; flex: .55; max-width: 190px; min-width: 130px; cursor: default; }
+.wmode:active { background: rgba(24,24,29,0.5); -webkit-transform: none; transform: none; }
+#ambmodes { position: static !important; left: auto; right: auto; bottom: auto; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+#ambmodes button { margin: 0 6px 6px 0; padding: 8px 14px; font-size: 12px; }
+.orig { margin-left: auto; margin-bottom: 3px; padding: 5px 10px; font-size: 10px; letter-spacing: 1px; color: #0e0e11; background: var(--a); text-decoration: none; white-space: nowrap; }
+#rd-body h6 { margin: 20px 18px 0; font-size: 10px; letter-spacing: 2px; color: var(--mute); font-weight: normal; text-transform: uppercase; }
+#rd-body p.sum { font-size: 16px; color: #fff; }
+#rd-body p.src { font-size: 14px; color: #bdbbb4; }
+@media (max-width: 600px) { .wmode { max-width: none; -webkit-flex: none; flex: none; } #ambmodes button { padding: 7px 12px; } }
+
+@media (max-width: 600px) { .wmode { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 6px 12px; } .wmode h4 { margin: 0 14px 0 0; } #ambmodes button { margin: 0 6px 0 0; } }
