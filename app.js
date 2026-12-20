@@ -270,11 +270,15 @@
     }
   }
 
-  // ---------- задачи ----------
+  // ---------- задачи: название, описание, период «с — по», полосы на календаре ----------
   var tasks = jget('jtasks') || [];
+  var COLS = ['#f2d600', '#6fb1ff', '#c58bff', '#38d66b', '#ff9f5a', '#4dd0e1'];
   function normTask(t) {
     if (t.u === undefined) { t.u = 0; if (t.daily === undefined) t.daily = true; }
-    t.due = t.due || ''; t.time = t.time || ''; t.done = !!t.done; t.daily = !!t.daily; t.doneDay = t.doneDay || '';
+    t.due = t.due || ''; t.start = t.start || ''; t.desc = t.desc || ''; t.time = t.time || ''; t.done = !!t.done; t.daily = !!t.daily; t.doneDay = t.doneDay || '';
+    if (t.start && !t.due) t.due = t.start;
+    if (t.start && t.due && t.start > t.due) { var x = t.start; t.start = t.due; t.due = x; }
+    if (t.start === t.due) t.start = '';
     return t;
   }
   tasks = tasks.map(normTask);
@@ -282,17 +286,27 @@
   function vis() { return tasks.filter(function (t) { return !t.del; }); }
   function isDone(t) { return t.daily ? t.doneDay === today() : t.done; }
   function overdue(t) { return !t.daily && !isDone(t) && t.due && t.due < today(); }
+  function sStart(t) { return t.start || t.due; }
   function sortKey(t) { return (t.due || '9999-99-99') + (t.time || '99:99'); }
   function bySoon(a, b) { return sortKey(a) < sortKey(b) ? -1 : sortKey(a) > sortKey(b) ? 1 : 0; }
+  function colorOf(t) {
+    if (overdue(t)) return '#ff6b6b';
+    var h = 0, s = String(t.id), i; for (i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 997;
+    return COLS[h % COLS.length];
+  }
+  function shortD(s) { var d = parseYmd(s); return d.getDate() + ' ' + MS[d.getMonth()]; }
+  function relD(s) {
+    var td = today();
+    if (s === td) return 'сегодня'; if (s === addDays(td, 1)) return 'завтра'; if (s === addDays(td, -1)) return 'вчера';
+    var d = parseYmd(s); return DN[d.getDay()] + ', ' + d.getDate() + ' ' + MS[d.getMonth()];
+  }
+  function daysIn(s, e) { return Math.round((parseYmd(e) - parseYmd(s)) / 86400000) + 1; }
   function dueLabel(t) {
     if (t.daily) return 'каждый день' + (t.time ? ' ' + t.time : '');
     if (!t.due) return t.time || '';
-    var td = today(), l;
-    if (t.due === td) l = 'сегодня'; else if (t.due === addDays(td, 1)) l = 'завтра'; else if (t.due === addDays(td, -1)) l = 'вчера';
-    else { var d = parseYmd(t.due); l = DN[d.getDay()] + ', ' + d.getDate() + ' ' + MS[d.getMonth()]; }
-    return l + (t.time ? ' ' + t.time : '');
+    if (t.start) return shortD(t.start) + ' → ' + shortD(t.due) + (t.time ? ' ' + t.time : '');
+    return relD(t.due) + (t.time ? ' ' + t.time : '');
   }
-  // Задачи всегда сохраняются на устройстве; на компьютер уходят, когда он в сети.
   function syncTasks() {
     if (!online) return;
     apiJson('POST', '/api/tasks', { tasks: tasks }).then(function (l) { tasks = l.map(normTask); cacheTasks(); lsSet('jtasks_dirty', '0'); renderTasks(); }, function () {});
@@ -306,37 +320,27 @@
     if (t.daily) t.doneDay = isDone(t) ? '' : today(); else t.done = !t.done;
     t.u = Date.now(); renderTasks(); saveTasks();
   }
-  function removeTask(t) { t.del = true; t.u = Date.now(); renderTasks(); saveTasks(); }
-  var editId = null, selDay = '';
+  function removeTask(t) { t.del = true; t.u = Date.now(); if (openId === t.id) closeTask(); renderTasks(); saveTasks(); }
+  var openId = null, draft = null, selDay = '';
+  function taskById(id) { return tasks.filter(function (t) { return t.id === id; })[0]; }
+  function secOpen() { return $('sec').className.indexOf('closed') < 0; }
   function taskRow(t) {
     var done = isDone(t);
-    if (editId === t.id) {
-      var ed = el('div', 'task edit');
-      var ti = el('input', 'ei'); ti.type = 'text'; ti.value = t.text;
-      var di = el('input', 'ed'); di.type = 'date'; di.value = t.due;
-      var tm = el('input', 'et'); tm.type = 'time'; tm.value = t.time;
-      var ok = el('button', '', 'ОК'), no = el('button', '', 'ОТМЕНА');
-      ok.onclick = function () {
-        var v = ti.value.replace(/^\s+|\s+$/g, ''); if (!v) return;
-        t.text = v; t.due = di.value || ''; t.time = tm.value || ''; t.u = Date.now(); editId = null; renderTasks(); saveTasks();
-      };
-      no.onclick = function () { editId = null; renderTasks(); };
-      ed.appendChild(ti); ed.appendChild(di); ed.appendChild(tm); ed.appendChild(ok); ed.appendChild(no);
-      return ed;
-    }
     var row = el('div', 'task' + (done ? ' done' : '') + (overdue(t) ? ' late' : ''));
     var cb = el('span', 'cb', done ? '✓' : '');
     var tx = el('span', 'tx', t.text);
     var ch = el('span', 'chip', dueLabel(t));
     var del = el('button', 'del', '×');
     cb.onclick = function (e) { e.stopPropagation(); toggleTask(t); };
-    tx.onclick = function (e) { e.stopPropagation(); if ($('sec').className.indexOf('closed') < 0) { editId = t.id; renderTasks(); } else openSec('tasks'); };
+    row.onclick = function (e) { e.stopPropagation(); openTask(t.id); };
     del.onclick = function (e) { e.stopPropagation(); removeTask(t); };
+    if (t.desc) tx.appendChild(el('small', 'tdesc', t.desc.slice(0, 80)));
+    if (!t.daily && t.due) { var sw = el('i', 'sw', ''); sw.style.background = colorOf(t); row.appendChild(sw); }
     row.appendChild(cb); row.appendChild(tx); if (ch.textContent) row.appendChild(ch); row.appendChild(del);
     return row;
   }
   function renderTasks() {
-    var td = today(), v = vis(), open = v.filter(function (t) { return !isDone(t); }).sort(bySoon);
+    var v = vis(), open = v.filter(function (t) { return !isDone(t); }).sort(bySoon);
     $('t-cnt').textContent = ' — ' + open.length;
     var box = $('tasks'); box.innerHTML = '';
     if (!open.length) box.appendChild(el('div', 'small', v.length ? 'Всё сделано' : 'Задач нет'));
@@ -346,27 +350,46 @@
       var tx = el('span', 'tx', t.text);
       var ch = el('span', 'chip', dueLabel(t));
       cb.onclick = function (e) { e.stopPropagation(); toggleTask(t); };
+      row.onclick = function (e) { e.stopPropagation(); openSec('tasks'); openTask(t.id); };
       row.appendChild(cb); row.appendChild(tx); if (ch.textContent) row.appendChild(ch);
       box.appendChild(row);
     });
     if (open.length > 4) box.appendChild(el('div', 'more', 'ещё ' + (open.length - 4)));
-    if ($('sec').className.indexOf('closed') < 0) { renderCal(); renderTaskList(); }
+    if (secOpen() && secName === 'tasks') { renderCal(); if (!openId) renderTaskList(); }
   }
+
+  // Календарь: у задач с периодом — цветная полоса от начала до дедлайна
   var calY = new Date().getFullYear(), calM = new Date().getMonth();
+  function spans() {
+    var out = [];
+    vis().forEach(function (t) {
+      if (t.daily || !t.due) return;
+      var s = sStart(t), e = t.due;
+      if (openId === t.id && draft) { s = draft.start || draft.due || s; e = draft.due || draft.start || e; if (s > e) { var x = s; s = e; e = x; } }
+      else if (isDone(t)) return;
+      out.push({ t: t, s: s, e: e });
+    });
+    out.sort(function (a, b) { return a.s < b.s ? -1 : a.s > b.s ? 1 : a.e < b.e ? -1 : 1; });
+    var lanes = [];
+    out.forEach(function (o) {
+      var L = 0; while (lanes[L] && lanes[L] >= o.s) L++;
+      lanes[L] = o.e; o.lane = L;
+    });
+    return out;
+  }
   function renderCal() {
     var cal = $('cal'); cal.innerHTML = '';
     var head = el('div', 'calhead');
     var prev = el('button', '', '‹'), next = el('button', '', '›'), tdb = el('button', 'tdy', 'СЕГОДНЯ');
     prev.onclick = function () { calM--; if (calM < 0) { calM = 11; calY--; } renderCal(); };
     next.onclick = function () { calM++; if (calM > 11) { calM = 0; calY++; } renderCal(); };
-    tdb.onclick = function () { var n = new Date(); calY = n.getFullYear(); calM = n.getMonth(); selDay = ''; $('tf-date').value = ''; renderTasks(); };
+    tdb.onclick = function () { var n = new Date(); calY = n.getFullYear(); calM = n.getMonth(); selDay = ''; $('tf-date').value = ''; if (openId) closeTask(); renderTasks(); };
     head.appendChild(prev); head.appendChild(el('span', 'cm', MN[calM] + ' ' + calY)); head.appendChild(next); head.appendChild(tdb);
     cal.appendChild(head);
     var wd = el('div', 'calwd');
     ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'].forEach(function (n) { wd.appendChild(el('span', '', n)); });
     cal.appendChild(wd);
-    var cnt = {};
-    vis().forEach(function (t) { if (!t.daily && t.due && !isDone(t)) cnt[t.due] = (cnt[t.due] || 0) + 1; });
+    var sp = spans();
     var first = new Date(calY, calM, 1), lead = (first.getDay() + 6) % 7, days = new Date(calY, calM + 1, 0).getDate(), td = today();
     var d = 1 - lead;
     for (var w = 0; w < 6; w++) {
@@ -376,15 +399,30 @@
         var cell = el('div', 'cd');
         if (d >= 1 && d <= days) {
           var key = calY + '-' + pad(calM + 1) + '-' + pad(d);
-          cell.appendChild(el('span', '', String(d)));
-          if (cnt[key]) { var dots = el('i', 'dots' + (key < td ? ' late' : ''), cnt[key] > 3 ? '3+' : new Array(cnt[key] + 1).join('•')); cell.appendChild(dots); }
+          cell.appendChild(el('span', 'dn', String(d)));
+          var bars = el('div', 'bars'), lanes = [null, null, null];
+          sp.forEach(function (o) { if (o.lane < 3 && o.s <= key && key <= o.e) lanes[o.lane] = o; });
+          lanes.forEach(function (o) {
+            var b = el('i', 'bar');
+            if (o) {
+              b.style.background = colorOf(o.t);
+              b.className = 'bar on' + (key === o.s ? ' s' : '') + (key === o.e ? ' e' : '') + (openId && openId !== o.t.id ? ' dim' : '') + (openId === o.t.id ? ' cur' : '');
+              if (openId === o.t.id && key === o.e) b.appendChild(el('u', '', ''));
+            }
+            bars.appendChild(b);
+          });
+          cell.appendChild(bars);
           if (key === td) cell.className += ' today';
           if (key === selDay) cell.className += ' sel';
-          (function (k) { cell.onclick = function () { selDay = selDay === k ? '' : k; $('tf-date').value = selDay; renderTasks(); }; })(key);
+          (function (k) { cell.onclick = function () { if (openId) return; selDay = selDay === k ? '' : k; $('tf-date').value = selDay; renderTasks(); }; })(key);
         } else cell.className += ' empty';
         row.appendChild(cell);
       }
       cal.appendChild(row);
+    }
+    if (sp.length) {
+      var lg = el('div', 'callegend', openId ? '' : 'Полоса — период задачи, до даты дедлайна');
+      if (lg.textContent) cal.appendChild(lg);
     }
   }
   function group(box, title, list, cls) {
@@ -392,6 +430,7 @@
     box.appendChild(el('h5', cls || '', title + ' · ' + list.length));
     list.forEach(function (t) { box.appendChild(taskRow(t)); });
   }
+  function covers(t, day) { return !t.daily && t.due && sStart(t) <= day && day <= t.due; }
   function renderTaskList() {
     var box = $('tl'); box.innerHTML = '';
     var td = today(), v = vis();
@@ -400,70 +439,226 @@
       var hd = el('div', 'dayhead', DFULL[d.getDay()] + ', ' + d.getDate() + ' ' + MG[d.getMonth()]);
       var all = el('button', '', 'ВСЕ ЗАДАЧИ'); all.onclick = function () { selDay = ''; $('tf-date').value = ''; renderTasks(); };
       hd.appendChild(all); box.appendChild(hd);
-      var dl = v.filter(function (t) { return (t.due === selDay && !t.daily) || (t.daily && selDay === td); }).sort(bySoon);
+      var dl = v.filter(function (t) { return covers(t, selDay) || (t.daily && selDay === td); }).sort(bySoon);
       if (!dl.length) box.appendChild(el('div', 'empty', 'На этот день задач нет'));
       dl.forEach(function (t) { box.appendChild(taskRow(t)); });
       return;
     }
     var un = v.filter(function (t) { return !isDone(t); }).sort(bySoon);
     group(box, 'Просрочено', un.filter(overdue), 'late');
-    group(box, 'Сегодня', un.filter(function (t) { return !t.daily && t.due === td; }));
+    group(box, 'Сегодня', un.filter(function (t) { return covers(t, td); }));
     group(box, 'Каждый день', un.filter(function (t) { return t.daily; }));
-    group(box, 'Скоро', un.filter(function (t) { return !t.daily && t.due > td; }));
+    group(box, 'Скоро', un.filter(function (t) { return !t.daily && t.due && sStart(t) > td; }));
     group(box, 'Без срока', un.filter(function (t) { return !t.daily && !t.due; }));
-    var dn = v.filter(isDone).sort(function (a, b) { return b.u - a.u; }).slice(0, 8);
-    group(box, 'Выполнено', dn, 'dim');
-    if (!v.length) box.appendChild(el('div', 'empty', 'Задач пока нет. Добавьте ниже или скажите Джарвису: «добавь задачу…»'));
+    group(box, 'Выполнено', v.filter(isDone).sort(function (a, b) { return b.u - a.u; }).slice(0, 8), 'dim');
+    if (!v.length) box.appendChild(el('div', 'empty', 'Задач пока нет. Добавьте выше или скажите Джарвису: «добавь задачу…»'));
   }
+
+  // Карточка задачи
+  function tdLen() {
+    var a = $('td-from').value, b = $('td-to').value, box = $('td-len');
+    if (draft && draft.daily) { box.textContent = 'Повторяется каждый день'; return; }
+    if (!b && !a) { box.textContent = 'Без срока'; return; }
+    var s = a || b, e = b || a;
+    if (s > e) { var x = s; s = e; e = x; }
+    var n = daysIn(s, e);
+    box.textContent = (n === 1 ? 'Один день: ' + relD(s) : n + ' ' + (n < 5 ? 'дня' : 'дней') + ': с ' + relD(s) + ' по ' + relD(e)) + ', ещё ' + Math.max(0, daysIn(today(), e) - 1) + ' дн. до дедлайна';
+    if (e < today()) box.textContent = n + ' дн.: дедлайн прошёл';
+  }
+  function showDetail(on) {
+    var det = $('tdetail'), left = $('tcol');
+    if (on) { left.style.display = 'none'; det.style.display = 'block'; det.className = 'anim'; }
+    else { det.style.display = 'none'; left.style.display = 'block'; left.className = 'anim'; }
+  }
+  function openTask(id) {
+    var t = taskById(id); if (!t) return;
+    openId = id;
+    draft = { start: t.start, due: t.due, daily: t.daily };
+    $('td-title').value = t.text; $('td-desc').value = t.desc; $('td-from').value = t.start || (t.due || ''); $('td-to').value = t.due; $('td-time').value = t.time;
+    if (!t.start) $('td-from').value = t.due || '';
+    $('td-daily').className = t.daily ? 'on' : '';
+    $('td-done').textContent = isDone(t) ? 'ВЕРНУТЬ В РАБОТУ' : 'ВЫПОЛНЕНО';
+    var sw = $('td-sw'); sw.style.background = colorOf(t);
+    var ds = t.start || t.due; if (ds) { var d = parseYmd(ds); calY = d.getFullYear(); calM = d.getMonth(); }
+    showDetail(true); tdLen(); renderCal();
+    $('sec-body').scrollTop = 0;
+  }
+  function closeTask() { openId = null; draft = null; showDetail(false); renderTasks(); }
+  function draftChange() {
+    if (!draft) return;
+    var a = $('td-from').value, b = $('td-to').value;
+    draft.start = a; draft.due = b || a;
+    var t = taskById(openId);
+    if (t && draft.due && a && a > draft.due) draft.start = draft.due;
+    if (draft.due) { var d = parseYmd(draft.start || draft.due); calY = d.getFullYear(); calM = d.getMonth(); }
+    tdLen(); renderCal();
+  }
+  $('td-from').onchange = draftChange; $('td-to').onchange = draftChange; $('td-from').oninput = draftChange; $('td-to').oninput = draftChange;
+  $('td-daily').onclick = function () { if (!draft) return; draft.daily = !draft.daily; $('td-daily').className = draft.daily ? 'on' : ''; tdLen(); renderCal(); };
+  $('td-save').onclick = function () {
+    var t = taskById(openId); if (!t) return closeTask();
+    var v = $('td-title').value.replace(/^\s+|\s+$/g, ''); if (!v) { toast('Назовите задачу', 1800); return; }
+    t.text = v; t.desc = $('td-desc').value.slice(0, 600); t.daily = !!draft.daily;
+    var a = $('td-from').value, b = $('td-to').value || a;
+    if (a && b && a > b) { var x = a; a = b; b = x; }
+    t.due = t.daily ? '' : b || ''; t.start = t.daily || a === b ? '' : a || '';
+    t.time = $('td-time').value || ''; t.u = Date.now();
+    normTask(t); closeTask(); saveTasks();
+  };
+  $('td-cancel').onclick = closeTask;
+  $('td-del').onclick = function () { var t = taskById(openId); if (t) removeTask(t); };
+  $('td-done').onclick = function () { var t = taskById(openId); if (t) { toggleTask(t); closeTask(); } };
+
   var tfDaily = false;
   $('tf-daily').onclick = function () { tfDaily = !tfDaily; $('tf-daily').className = tfDaily ? 'on' : ''; };
   $('tf-add').onclick = function () {
     var v = $('tf-text').value.replace(/^\s+|\s+$/g, '');
     if (!v) return;
-    tasks.push({ id: 't' + Date.now(), text: v, due: tfDaily ? '' : $('tf-date').value || '', time: $('tf-time').value || '', done: false, daily: tfDaily, doneDay: '', u: Date.now() });
-    $('tf-text').value = ''; $('tf-time').value = '';
+    var a = $('tf-from').value, b = $('tf-date').value || a;
+    tasks.push(normTask({ id: 't' + Date.now(), text: v, start: tfDaily ? '' : a, due: tfDaily ? '' : b, time: $('tf-time').value || '', done: false, daily: tfDaily, doneDay: '', u: Date.now() }));
+    $('tf-text').value = ''; $('tf-time').value = ''; $('tf-from').value = '';
     renderTasks(); saveTasks();
   };
   $('tf-text').onkeydown = function (e) { if (e.keyCode === 13) $('tf-add').onclick(); };
 
-  // ---------- новости ----------
-  var NEWS = [
-    { k: 'kz', n: 'Казахстан', u: 'https://tengrinews.kz/news.rss' },
-    { k: 'world', n: 'Мир', u: 'https://feeds.bbci.co.uk/russian/rss.xml' },
-    { k: 'crypto', n: 'Крипто (EN)', u: 'https://cointelegraph.com/rss' }
-  ];
-  var newsKey = 'kz';
-  function ago(s) {
-    var t = Date.parse(String(s || '').replace(' ', 'T') + 'Z'); if (isNaN(t)) return '';
+  // ---------- новости: Календарь Forex Factory и отобранные новости со стрелками влияния ----------
+  var NT = [{ k: 'ff', n: 'Календарь' }, { k: 'kz', n: 'Казахстан' }, { k: 'world', n: 'Мир' }, { k: 'crypto', n: 'Крипто' }];
+  var RAW = { kz: 'https://tengrinews.kz/news.rss', world: 'https://feeds.bbci.co.uk/russian/rss.xml', crypto: 'https://cointelegraph.com/rss' };
+  var SYM = { ff: '▦', kz: '₸', world: '$', crypto: '₿' };
+  var newsKey = 'ff';
+  var nx = jget('jnewsx'); // {updated, tabs:{kz,world,crypto}, ff:[...]} — последняя копия с компьютера, живёт на устройстве
+  var rawCache = {};
+  function agoMs(t) {
     var m = Math.round((Date.now() - t) / 60000);
+    if (isNaN(m)) return '';
     if (m < 1) return 'только что'; if (m < 60) return m + ' мин назад'; if (m < 1440) return Math.round(m / 60) + ' ч назад';
     return Math.round(m / 1440) + ' дн назад';
   }
-  function renderNews(items) {
-    var box = $('news'); box.innerHTML = '';
-    if (!items || !items.length) { box.appendChild(el('div', 'empty', 'Новости появятся, когда будет интернет')); return; }
-    items.forEach(function (n) {
-      var a = el('a', 'ni'); a.href = n.l; a.target = '_blank'; a.rel = 'noopener';
-      if (n.i) { var im = el('img', ''); im.src = n.i; im.alt = ''; im.onerror = function () { if (im.parentNode) im.parentNode.removeChild(im); }; a.appendChild(im); }
-      var tx = el('div', 'nt'); tx.appendChild(el('b', '', n.t)); tx.appendChild(el('small', '', ago(n.d)));
-      a.appendChild(tx); box.appendChild(a);
+  function impacts(n) {
+    var box = el('div', 'imps');
+    [['BTC', n.b], ['USD/KZT', n.k], ['EUR/USD', n.e]].forEach(function (p) {
+      if (p[1]) box.appendChild(el('span', 'imp ' + (p[1] > 0 ? 'up' : 'dn'), p[0] + ' ' + (p[1] > 0 ? '▲' : '▼')));
+    });
+    return box;
+  }
+  function placeholder(tab, cls) { var p = el('div', 'ph ph-' + (tab || 'world') + (cls ? ' ' + cls : ''), SYM[tab] || '•'); return p; }
+  function thumb(n, tab) {
+    if (!n.img) return placeholder(tab);
+    var w = el('div', 'th');
+    var im = el('img', ''); im.alt = ''; im.src = n.img;
+    im.onerror = function () { if (w.parentNode) w.parentNode.replaceChild(placeholder(tab), w); };
+    w.appendChild(im);
+    return w;
+  }
+  function renderNewsTabs() {
+    var tabs = $('ntabs'); tabs.innerHTML = '';
+    NT.forEach(function (x) {
+      var b = el('button', x.k === newsKey ? 'on' : '', x.n);
+      b.onclick = function () { newsKey = x.k; renderNewsTabs(); renderNewsTab(); if (!nx || !online) rawFallback(x.k); };
+      tabs.appendChild(b);
     });
   }
-  function loadNews(k) {
-    newsKey = k;
-    var f = NEWS.filter(function (x) { return x.k === k; })[0];
-    var tabs = $('ntabs'); tabs.innerHTML = '';
-    NEWS.forEach(function (x) {
-      var b = el('button', x.k === k ? 'on' : '', x.n); b.onclick = function () { loadNews(x.k); }; tabs.appendChild(b);
+  function renderFF(box) {
+    var list = (nx && nx.ff) || [];
+    if (!list.length) { box.appendChild(el('div', 'empty', 'Календарь появится, когда компьютер будет в сети')); return; }
+    var lastDay = '', now = Date.now();
+    list.forEach(function (e) {
+      var d = new Date(e.d), key = ymd(d);
+      if (key !== lastDay) { lastDay = key; box.appendChild(el('h5', key === today() ? 'now' : '', (key === today() ? 'Сегодня · ' : '') + DFULL[d.getDay()] + ', ' + d.getDate() + ' ' + MG[d.getMonth()])); }
+      var row = el('div', 'ev' + (e.d < now ? ' past' : '') + (e.imp === 'High' ? ' hi' : ''));
+      row.appendChild(el('span', 'et', pad(d.getHours()) + ':' + pad(d.getMinutes())));
+      row.appendChild(el('span', 'ec ' + e.c, e.c));
+      var tx = el('div', 'etx');
+      tx.appendChild(el('b', '', e.ru || e.t));
+      var nums = [];
+      if (e.a) nums.push('факт ' + e.a); if (e.f) nums.push('прогноз ' + e.f); if (e.p) nums.push('до этого ' + e.p);
+      if (nums.length) tx.appendChild(el('small', e.a ? 'fact' : '', nums.join(' · ')));
+      if (e.b || e.k || e.e) { tx.appendChild(impacts(e)); if (e.why) tx.appendChild(el('small', 'why', e.why)); }
+      row.appendChild(tx);
+      row.appendChild(el('span', 'dots2', e.imp === 'High' ? '●●●' : '●●○'));
+      box.appendChild(row);
     });
-    var c = jget('jnews_' + k); renderNews(c ? c.items : null);
-    fetch('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(f.u)).then(function (r) { return r.json(); }).then(function (j) {
-      if (!j || !j.items || !j.items.length) return;
-      var items = j.items.slice(0, 14).map(function (x) { return { t: x.title, l: x.link, i: x.thumbnail || (x.enclosure && x.enclosure.link && /\.(jpe?g|png|webp)/i.test(x.enclosure.link) ? x.enclosure.link : ''), d: x.pubDate }; });
-      lsSet('jnews_' + k, JSON.stringify({ t: Date.now(), items: items }));
-      if (newsKey === k) renderNews(items);
+  }
+  function renderNewsTab() {
+    var box = $('news'); box.innerHTML = '';
+    box.className = newsKey === 'ff' ? '' : 'cols';
+    $('nupd').textContent = nx && nx.updated ? 'обновлено ' + agoMs(nx.updated) : '';
+    if (newsKey === 'ff') { renderFF(box); return; }
+    var items = (nx && nx.tabs && nx.tabs[newsKey]) || [];
+    var raw = !items.length && rawCache[newsKey];
+    if (raw) items = raw;
+    if (!items.length) { box.appendChild(el('div', 'empty', 'Важных новостей пока нет. Они появятся, когда компьютер будет в сети: он отбирает только то, что может двигать BTC, тенге и евро/доллар.')); return; }
+    if (raw) box.appendChild(el('div', 'empty rawnote', 'Компьютер не в сети: это обычные заголовки без отбора и стрелок.'));
+    items.forEach(function (n) {
+      var a = el('div', 'ni');
+      a.appendChild(thumb(n, newsKey));
+      var tx = el('div', 'nt'); tx.appendChild(el('b', '', n.ru));
+      tx.appendChild(el('small', '', (n.src ? n.src + ' · ' : '') + agoMs(n.d)));
+      if (n.b || n.k || n.e) { tx.appendChild(impacts(n)); if (n.why) tx.appendChild(el('small', 'why', n.why)); }
+      a.appendChild(tx);
+      a.onclick = function () { if (n.raw) window.open(n.l, '_blank'); else openReader(n, newsKey); };
+      box.appendChild(a);
+    });
+  }
+  // Без компьютера: обычные заголовки (без отбора и стрелок), пока своей копии нет.
+  function rawFallback(k) {
+    if (k === 'ff' || (nx && nx.tabs && nx.tabs[k] && nx.tabs[k].length)) return;
+    fetch('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(RAW[k])).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.items) return;
+      rawCache[k] = j.items.slice(0, 10).map(function (x) { return { raw: true, ru: x.title, l: x.link, img: x.thumbnail || '', d: Date.parse(String(x.pubDate).replace(' ', 'T') + 'Z'), src: '' }; });
+      if (newsKey === k) renderNewsTab();
     }, function () {});
   }
+  // Свежее с компьютера; статьи для чтения без сети докачиваются по одной, лишние удаляются.
+  function prefetchArticles() {
+    if (!nx || !nx.tabs) return;
+    var ids = [];
+    ['kz', 'world', 'crypto'].forEach(function (k) { (nx.tabs[k] || []).forEach(function (n) { ids.push(n.id); }); });
+    var i;
+    try { for (i = localStorage.length - 1; i >= 0; i--) { var key = localStorage.key(i); if (key && key.indexOf('jart_') === 0 && ids.indexOf(key.slice(5)) < 0) localStorage.removeItem(key); } } catch (e) {}
+    var todo = ids.filter(function (id) { return !lsGet('jart_' + id); });
+    (function next() {
+      var id = todo.shift();
+      if (!id || !online) return;
+      apiJson('GET', '/api/article?id=' + id).then(function (a) { lsSet('jart_' + id, JSON.stringify(a)); next(); }, function () { next(); });
+    })();
+  }
+  var newsBusy = false;
+  function refreshNews() {
+    if (!online || newsBusy) return;
+    newsBusy = true;
+    apiJson('GET', '/api/news?force=1').then(function (j) {
+      newsBusy = false;
+      if (!j) return;
+      nx = j; lsSet('jnewsx', JSON.stringify(j));
+      if ($('sec').className.indexOf('closed') < 0 && secName === 'market') renderNewsTab();
+      prefetchArticles();
+    }, function () { newsBusy = false; });
+  }
+  setInterval(function () { if (online) refreshNews(); }, 600000);
+
+  // Чтение внутри Джарвиса
+  function openReader(n, tab) {
+    var body = $('rd-body'); body.innerHTML = '';
+    $('reader').className = '';
+    $('rd-link').href = n.l || '#';
+    var art = jget('jart_' + n.id);
+    function paint(a) {
+      body.innerHTML = '';
+      var hero = a && a.img ? thumb({ img: a.img }, tab) : placeholder(tab);
+      hero.className += ' hero'; body.appendChild(hero);
+      body.appendChild(el('h2', '', n.ru));
+      body.appendChild(el('small', 'meta', (n.src || '') + ' · ' + agoMs(n.d)));
+      if (n.b || n.k || n.e) { body.appendChild(impacts(n)); if (n.why) body.appendChild(el('div', 'why big', n.why)); }
+      var txt = (a && a.txt) || '';
+      if (txt) txt.split('\n\n').forEach(function (p) { body.appendChild(el('p', '', p)); });
+      else body.appendChild(el('p', 'dim', online ? 'Загружаю текст…' : 'Текст этой новости не сохранён. Откройте её при подключении к компьютеру.'));
+    }
+    paint(art);
+    if (!art && online) apiJson('GET', '/api/article?id=' + n.id).then(function (a) { lsSet('jart_' + n.id, JSON.stringify(a)); paint(a); }, function () { paint(null); });
+    body.scrollTop = 0;
+  }
+  $('rd-x').onclick = function () { $('reader').className = 'closed'; };
 
   // ---------- разделы: Задачи, Погода, Рынок ----------
   var secName = '';
@@ -476,10 +671,12 @@
     });
     if (n === 'tasks') { renderCal(); renderTaskList(); }
     if (n === 'weather') { wxRender(); wxLoad(); }
-    if (n === 'market') { rates(); loadNews(newsKey); }
+    if (n === 'market') { rates(); renderNewsTabs(); renderNewsTab(); refreshNews(); if (!nx || !online) rawFallback(newsKey); }
+    var pg = $('p-' + n); pg.className = 'page'; void pg.offsetWidth; pg.className = 'page anim';
     $('sec-body').scrollTop = 0;
   }
-  function closeSec() { $('sec').className = 'closed'; editId = null; }
+  function closeSec() {
+    if (EMBED) { try { parent.postMessage('jarvis-dash-close', '*'); } catch (e) {} return; } $('sec').className = 'closed'; if (openId) { openId = null; draft = null; showDetail(false); } $('reader').className = 'closed'; }
   ['tasks', 'weather', 'market'].forEach(function (k) { $('s-' + k).onclick = function () { openSec(k); }; });
   $('sec-x').onclick = closeSec;
   $('cw').onclick = function () { openSec('weather'); };
@@ -609,7 +806,7 @@
         else if (s.say.n !== lastSayN) { lastSayN = s.say.n; if (asked && voiceOn && s.say.text && !fillerP) speak(s.say.text, true); }
       }
       renderModes(s.modes);
-      if (!loadedExtra) { loadedExtra = true; rates(); loadTasks(); }
+      if (!loadedExtra) { loadedExtra = true; rates(); loadTasks(); refreshNews(); }
       refreshCore();
       if (s.rev !== rev) { rev = s.rev; loadDialog(); loadTasks(); }
       else maybeSpeak();
@@ -1084,7 +1281,8 @@
       if (bad && !good) toast('Голос не заиграл. Проверьте звук и переключатель «Без звука», нажмите на экран и повторите. Ответ выше текстом.', 6000);
     });
   }
-  var voiceOn = true;
+  var EMBED = /[?&]embed=1/.test(location.search); // внутри окна Джарвиса на ПК: только разделы, без голоса
+  var voiceOn = !EMBED;
   try { voiceOn = localStorage.getItem('jvoice') !== '0'; } catch (e) {}
   function renderVoice() { $('b-voice').className = 'ico' + (voiceOn ? '' : ' mute'); }
   renderVoice();
@@ -1096,6 +1294,7 @@
     toast(voiceOn ? 'Голос на iPad включён' : 'Голос на iPad выключен: ответы только текстом', 2000);
   };
   function maybeSpeak() {
+    if (EMBED) return;
     if (!asked || dlg.busy) return;
     var ms = dlg.messages;
     if (ms.length < asked.base + 2) return;
@@ -1194,6 +1393,12 @@
   // ---------- старт ----------
   placeCore();
   setView('amb');
+  if (EMBED) {
+    body.className += ' embed';
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSec(); });
+    var em = /[?&]sec=(\w+)/.exec(location.search);
+    openSec(em ? em[1] : 'tasks');
+  }
   var ca = lsGet('jaccent');
   if (ca) { accent = ca; body.style.setProperty('--a', ca); }
   renderTasks(); showCachedRates(); rates();

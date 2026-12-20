@@ -106,11 +106,32 @@
       <div class="two">
         <div class="colL"><div id="cal"></div></div>
         <div class="colR">
-          <div id="tform">
-            <input id="tf-text" type="text" autocomplete="off" autocapitalize="none" placeholder="Новая задача">
-            <div class="trow"><input id="tf-date" type="date"><input id="tf-time" type="time"><button id="tf-daily" type="button">КАЖДЫЙ ДЕНЬ</button><button id="tf-add" type="button">ДОБАВИТЬ</button></div>
+          <div id="tcol">
+            <div id="tform">
+              <input id="tf-text" type="text" autocomplete="off" autocapitalize="none" placeholder="Назовите задачу">
+              <div class="range">
+                <div class="fld"><label>С</label><input id="tf-from" type="date"></div>
+                <span class="arr">→</span>
+                <div class="fld"><label>ПО · ДЕДЛАЙН</label><input id="tf-date" type="date"></div>
+                <div class="fld sm"><label>ВРЕМЯ</label><input id="tf-time" type="time"></div>
+              </div>
+              <div class="trow"><button id="tf-daily" type="button">КАЖДЫЙ ДЕНЬ</button><button id="tf-add" type="button">ДОБАВИТЬ</button></div>
+            </div>
+            <div id="tl"></div>
           </div>
-          <div id="tl"></div>
+          <div id="tdetail" style="display:none">
+            <div class="tdtop"><i id="td-sw"></i><input id="td-title" type="text" autocomplete="off" placeholder="Название задачи"></div>
+            <textarea id="td-desc" rows="4" placeholder="Описание: детали, заметки, что именно сделать"></textarea>
+            <div class="range">
+              <div class="fld"><label>С</label><input id="td-from" type="date"></div>
+              <span class="arr">→</span>
+              <div class="fld"><label>ПО · ДЕДЛАЙН</label><input id="td-to" type="date"></div>
+              <div class="fld sm"><label>ВРЕМЯ</label><input id="td-time" type="time"></div>
+            </div>
+            <div id="td-len"></div>
+            <div class="trow"><button id="td-daily" type="button">КАЖДЫЙ ДЕНЬ</button><button id="td-done" type="button">ВЫПОЛНЕНО</button><button id="td-del" type="button">УДАЛИТЬ</button></div>
+            <div class="trow big"><button id="td-save" type="button">СОХРАНИТЬ</button><button id="td-cancel" type="button">ОТМЕНА</button></div>
+          </div>
         </div>
       </div>
     </div>
@@ -125,13 +146,14 @@
         <div class="tile"><span>EUR / USD</span><em id="m-eur">--</em><i id="ma-eur" class="ar"></i></div>
         <div class="tile"><span>USD / KZT</span><em id="m-kzt">--</em><i id="ma-kzt" class="ar"></i></div>
       </div>
-      <h5>Новости</h5>
+      <h5>Что может двигать цены <span id="nupd"></span></h5>
       <div id="ntabs"></div>
       <div id="news"></div>
     </div>
   </div>
 </div>
 
+<div id="reader" class="closed"><div id="rd-head"><button id="rd-x" type="button">‹ НАЗАД</button><span class="sp"></span><a id="rd-link" href="#" target="_blank" rel="noopener">ОРИГИНАЛ ↗</a></div><div id="rd-body"></div></div>
 <div id="toast"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
