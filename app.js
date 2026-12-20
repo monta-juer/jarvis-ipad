@@ -824,6 +824,7 @@
         else if (s.say.n !== lastSayN) { lastSayN = s.say.n; if (asked && voiceOn && s.say.text && !fillerP) speak(s.say.text, true); }
       }
       renderModes(s.modes);
+      flushOffline();
       if (!loadedExtra) { loadedExtra = true; rates(); loadTasks(); refreshNews(); }
       refreshCore();
       if (s.rev !== rev) { rev = s.rev; loadDialog(); loadTasks(); }
@@ -1361,6 +1362,7 @@
   function offlineCmd(text) {
     var low = text.toLowerCase();
     if (/(какие|покажи|открой|список).*задач|мои задачи/.test(low)) { openSec('tasks'); return true; }
+    if (/\d+\s+задач|задачи\s+на\s|сделай|повседневн|ежедневн.*(эти|все)|\bвсе\s+задачи|измени|удали|перенеси/i.test(text) || text.length > 140 || (text.match(/,/g) || []).length >= 3) return false;
     var m = /^(?:добавь|добавить|поставь|поставить|создай|создать|запиши|записать|внеси|напомни(?:\s+мне)?|задача|задачу)[\s:,\-]*(?:мне\s+)?(?:новую\s+)?(?:задачу|задача|в\s+задачи|в\s+список\s+задач)?[\s:,\-]*(.+)$/i.exec(text);
     if (!m) return false;
     var title = m[1], daily = false, time = '', start = '', due = '';
@@ -1376,16 +1378,49 @@
       if (last) { due = dateOfWord(last[1]); title = title.replace(last[0], ' '); }
     }
     if (start && due && start > due) { var sw = start; start = due; due = sw; }
-    title = title.replace(/\s+/g, ' ').replace(/^[\s,.:;-]+|[\s,.:;-]+$/g, '');
+    title = title.replace(/(?:^|[\s,])(?:дедлайн|срок|до|на|к|в)\s*$/i, ' ').replace(/\s+/g, ' ').replace(/^[\s,.:;-]+|[\s,.:;-]+$/g, '');
     if (!title) return false;
     tasks.push(normTask({ id: 't' + Date.now(), text: title.charAt(0).toUpperCase() + title.slice(1), start: daily ? '' : start, due: daily ? '' : due, time: time, done: false, daily: daily, doneDay: '', u: Date.now() }));
     renderTasks(); saveTasks();
+    offAdd(text, 'Записал задачу «' + title + '»' + (due ? ', срок ' + relD(due) : '') + (time ? ' ' + time : '') + (daily ? ', каждый день' : '') + '.', 'done');
     toast('Записал: «' + title + '»' + (due ? (start ? ', с ' + relD(start) + ' по ' + relD(due) : ', срок ' + relD(due)) : '') + (time ? ' ' + time : '') + (daily ? ', каждый день' : '') + '. Без связи с ПК, на устройстве.', 4500);
     return true;
   }
+
+  // ---------- команды без связи: журнал и очередь ----------
+  function offList() { return jget('joffh') || []; }
+  function offSave(l) { lsSet('joffh', JSON.stringify(l.slice(-60))); }
+  function offAdd(text, reply, kind) {
+    var l = offList();
+    l.push({ id: 'o' + Date.now() + Math.floor(Math.random() * 99), text: text, reply: reply, kind: kind, t: Date.now(), sent: false });
+    offSave(l);
+  }
+  var flushing = false;
+  function flushOffline() {
+    if (flushing || !online) return;
+    var l = offList(), todo = l.filter(function (x) { return !x.sent; });
+    if (!todo.length) return;
+    flushing = true;
+    var done = todo.filter(function (x) { return x.kind === 'done'; });
+    var queued = todo.filter(function (x) { return x.kind === 'queued'; });
+    function mark(ids) { var cur = offList(); cur.forEach(function (x) { if (ids.indexOf(x.id) >= 0) x.sent = true; }); offSave(cur); }
+    function nextQ() {
+      if (!queued.length || !online) { flushing = false; return; }
+      var q = queued[0];
+      if (lastState && lastState.busy) { setTimeout(nextQ, 2500); return; }
+      apiJson('POST', '/api/ask', { text: q.text }).then(function (r) {
+        if (r && r.ok) { queued.shift(); mark([q.id]); setTimeout(nextQ, 4000); }
+        else setTimeout(nextQ, 3000);
+      }, function () { flushing = false; });
+    }
+    var fin = function () { nextQ(); };
+    if (done.length) {
+      apiJson('POST', '/api/offline', { items: done.map(function (x) { return { text: x.text, reply: x.reply, t: x.t }; }) }).then(function () { mark(done.map(function (x) { return x.id; })); fin(); }, function () { flushing = false; });
+    } else fin();
+  }
   function offlineNote() { toast('Нет связи с ПК. Без него я умею только ставить задачи: напишите «добавь задачу …» или «покажи задачи». Голос и остальное работают, когда ПК в сети.', 5500); }
   function sendText(text) {
-    if (!online) { if (!offlineCmd(text)) offlineNote(); return; }
+    if (!online) { if (!offlineCmd(text)) { offAdd(text, 'Без связи с ПК не разобрать. Сохранил и передам Джарвису, когда ПК будет в сети.', 'queued'); toast('Сохранил. Джарвис выполнит, когда ПК будет в сети.', 4500); } return; }
     ensureCtx();
     asked = { base: dlg.messages.length };
     local.think = true; refreshCore();
@@ -1403,7 +1438,7 @@
     }, function () {
       asked = null; local.think = false; refreshCore();
       ll.className = ''; ll.textContent = '';
-      if (!offlineCmd(text)) toast('Не удалось отправить команду.', 3000);
+      if (!offlineCmd(text)) { offAdd(text, 'Без связи с ПК не разобрать. Сохранил и передам Джарвису, когда ПК будет в сети.', 'queued'); toast('Сохранил. Джарвис выполнит, когда ПК будет в сети.', 4500); }
     });
   }
   function submitText() {
@@ -1448,10 +1483,23 @@
   $('b-hist').onclick = function () {
     var d = $('drawer');
     if (d.className.indexOf('closed') < 0) { d.className = 'closed'; return; }
-    apiJson('GET', '/api/history').then(function (list) {
+    function fill(list, fromCache) {
       var box = $('dlist');
       box.innerHTML = '';
-      if (!list.length) box.appendChild(el('div', '', 'Пока пусто.'));
+      var ol = offList().slice().reverse();
+      if (ol.length) {
+        box.appendChild(el('div', 'empty', 'Команды без связи с ПК'));
+        ol.forEach(function (o) {
+          var b = document.createElement('button');
+          b.type = 'button'; b.className = 'off';
+          b.appendChild(el('b', '', o.text.length > 70 ? o.text.slice(0, 70) + '…' : o.text));
+          b.appendChild(el('small', '', new Date(o.t).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' · ' + (o.kind === 'done' ? 'выполнено на устройстве' : (o.sent ? 'передано Джарвису' : 'ждёт ПК')) + ' · ' + o.reply));
+          b.onclick = function () { toast(o.reply, 4000); };
+          box.appendChild(b);
+        });
+      }
+      if (fromCache) box.appendChild(el('div', 'empty', 'Ниже последние диалоги с ПК. Открыть их можно, когда ПК в сети.'));
+      if (!list.length && !ol.length) box.appendChild(el('div', '', 'Пока пусто.'));
       list.forEach(function (it) {
         var b = document.createElement('button');
         b.type = 'button';
@@ -1460,13 +1508,15 @@
         var s = el('small', '', (it.current ? 'ОТКРЫТ · ' : '') + new Date(it.updated).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' · сообщений: ' + it.n);
         b.appendChild(t); b.appendChild(s);
         b.onclick = function () {
+          if (!online) { toast('Открыть диалог можно, когда ПК в сети.', 3000); return; }
           stopSpeech();
           apiJson('POST', '/api/open', { id: it.id }).then(function () { clearStage(); rev = -1; $('drawer').className = 'closed'; poll(); }, function () {});
         };
         box.appendChild(b);
       });
       d.className = '';
-    }, function () {});
+    }
+    apiJson('GET', '/api/history').then(function (list) { lsSet('jhistlist', JSON.stringify(list)); fill(list, false); }, function () { fill(jget('jhistlist') || [], true); });
   };
   $('dclose').onclick = function () { $('drawer').className = 'closed'; };
 
@@ -1484,7 +1534,7 @@
   var ca = lsGet('jaccent');
   if (ca) { accent = ca; body.style.setProperty('--a', ca); }
   renderTasks(); showCachedRates(); rates();
-  var cachedModes = jget('jmodes'); if (cachedModes) renderModes(cachedModes);
+  var cachedModes = jget('jmodes'); renderModes(cachedModes && Object.keys(cachedModes).length ? cachedModes : { work: { title: 'work' } });
   // На версии с GitHub нажатие на надпись связи позволяет указать другой адрес ноутбука (например, по IP).
   if (HOSTED) {
     $('conn').onclick = function () {
