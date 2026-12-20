@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#0e0e11">
+<title>JARVIS</title>
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<canvas id="stars"></canvas>
+<div id="page">
+  <div id="top"><span class="logo">J.A.R.V.I.S.</span><span class="sp"></span><span id="net">...</span></div>
+
+  <div id="center">
+    <div id="core"><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="c"></i></div>
+    <div id="clock">--:--</div>
+    <div id="date"></div>
+  </div>
+
+  <div id="widgets">
+    <div class="w"><h4>Погода</h4><div class="big" id="w-temp">--</div><div class="small" id="w-desc">Алматы</div></div>
+    <div class="w"><h4>Рынок</h4>
+      <div class="rate"><span>BTC / USDT</span><i id="a-btc" class="ar"></i><em id="r-btc">--</em></div>
+      <div class="rate"><span>EUR / USD</span><i id="a-eur" class="ar"></i><em id="r-eur">--</em></div>
+      <div class="rate"><span>USD / KZT</span><i id="a-kzt" class="ar"></i><em id="r-kzt">--</em></div>
+    </div>
+    <div class="w"><h4>Ежедневные задачи<span id="t-cnt"></span></h4>
+      <div id="tasks"></div>
+      <div id="taskadd"><input id="task-in" type="text" autocomplete="off" autocapitalize="none" placeholder="Новая задача"><button id="task-btn" type="button">+</button></div>
+    </div>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
