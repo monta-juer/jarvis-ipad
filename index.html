@@ -3,36 +3,98 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="format-detection" content="telephone=no">
-<meta name="theme-color" content="#0e0e11">
-<title>JARVIS</title>
+<!-- Нарочно без apple-mobile-web-app-capable: на iOS 12 в режиме «веб-приложения» нет микрофона, а ярлык без него открывается в Safari. -->
 <link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-title" content="JARVIS">
+<meta name="format-detection" content="telephone=no">
+<title>JARVIS Touch</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="app.css">
 </head>
-<body>
+<body class="amb">
 <canvas id="stars"></canvas>
-<div id="page">
-  <div id="top"><span class="logo">J.A.R.V.I.S.</span><span class="sp"></span><span id="net">...</span></div>
 
-  <div id="center">
-    <div id="core"><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="c"></i></div>
+<div id="app">
+  <div id="bar">
+    <div id="brand"><span class="logo">J.A.R.V.I.S.</span><span id="status">...</span></div>
+    <div class="sp"></div>
+    <span class="dot" id="dot"></span><span id="conn">...</span>
+    <div class="btns">
+      <button class="ico" id="b-voice" type="button" title="Голос на iPad">
+        <svg class="on" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
+        <svg class="off" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/></svg>
+      </button>
+      <button class="ico" id="b-new" type="button" title="Новый диалог"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button>
+      <button class="ico" id="b-hist" type="button" title="История"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg></button>
+      <button class="ico" id="b-pc" type="button" title="Показать на ПК"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8"/><path d="M12 16v4"/></svg></button>
+      <button id="power" class="ico" type="button" title="Выключить компьютер"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg></button>
+      <button class="ico" id="b-amb" type="button" title="Ambient"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+    </div>
+  </div>
+
+  <div id="work">
+    <div id="chatcol">
+      <div id="log"></div>
+      <div id="liveline"></div>
+      <div id="modes"></div>
+      <div id="inputrow">
+        <input id="text" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" placeholder="Команда Джарвису">
+        <button id="mic" type="button" title="Голос"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button id="send" type="button" title="Отправить"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></button>
+      </div>
+    </div>
+    <div id="stagecol" class="hidden">
+      <div id="shead"><span id="stitle"></span><span class="sp"></span><button id="sfull" type="button">НА ВЕСЬ ЭКРАН</button><button id="sclose" type="button">ЗАКРЫТЬ</button></div>
+      <div id="tabs"></div>
+      <div id="sbody"></div>
+    </div>
+  </div>
+
+  <div id="ambient">
     <div id="clock">--:--</div>
     <div id="date"></div>
-  </div>
-
-  <div id="widgets">
-    <div class="w"><h4>Погода</h4><div class="big" id="w-temp">--</div><div class="small" id="w-desc">Алматы</div></div>
-    <div class="w"><h4>Рынок</h4>
-      <div class="rate"><span>BTC / USDT</span><i id="a-btc" class="ar"></i><em id="r-btc">--</em></div>
-      <div class="rate"><span>EUR / USD</span><i id="a-eur" class="ar"></i><em id="r-eur">--</em></div>
-      <div class="rate"><span>USD / KZT</span><i id="a-kzt" class="ar"></i><em id="r-kzt">--</em></div>
+    <div id="hint">Нажмите на ядро и говорите</div>
+    <div id="widgets">
+      <div class="w"><h4>Погода</h4><div class="big" id="w-temp">--</div><div class="small" id="w-desc">Алматы</div></div>
+      <div class="w"><h4>Рынок</h4>
+        <div class="rate"><span>BTC / USDT</span><i id="a-btc" class="ar"></i><em id="r-btc">--</em></div>
+        <div class="rate"><span>EUR / USD</span><i id="a-eur" class="ar"></i><em id="r-eur">--</em></div>
+        <div class="rate"><span>USD / KZT</span><i id="a-kzt" class="ar"></i><em id="r-kzt">--</em></div>
+      </div>
+      <div class="w"><h4>Ежедневные задачи<span id="t-cnt"></span></h4>
+        <div id="tasks"></div>
+        <div id="taskadd"><input id="task-in" type="text" autocomplete="off" autocapitalize="none" placeholder="Новая задача"><button id="task-btn" type="button">+</button></div>
+      </div>
     </div>
-    <div class="w"><h4>Ежедневные задачи<span id="t-cnt"></span></h4>
-      <div id="tasks"></div>
-      <div id="taskadd"><input id="task-in" type="text" autocomplete="off" autocapitalize="none" placeholder="Новая задача"><button id="task-btn" type="button">+</button></div>
-    </div>
+    <div id="ambmodes"></div>
   </div>
 </div>
+
+<div id="core"><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="lv" id="lv"></i><i class="c"></i></div>
+
+<div id="drawer" class="closed">
+  <div class="dh"><b>ИСТОРИЯ</b><span class="sp"></span><button id="dclose" type="button">ЗАКРЫТЬ</button></div>
+  <div id="dlist"></div>
+</div>
+
+<div id="login">
+  <div class="logo">J.A.R.V.I.S.</div>
+  <input id="code" type="tel" maxlength="6" autocomplete="off" placeholder="000000">
+  <div class="err" id="err"></div>
+  <button id="enter" type="button">ВОЙТИ</button>
+  <div class="note">Код один раз: на компьютере Джарвис, Настройки, Панель на iPad. Дальше iPad запомнится.</div>
+</div>
+
+<div id="pwr">
+  <div class="box">
+    <div id="pwr-t">Выключить компьютер?</div>
+    <div id="pwr-s">Сохраните работу. Включить его с iPad будет нельзя.</div>
+    <div class="row"><button id="pwr-no" type="button">ОТМЕНА</button><button id="pwr-yes" type="button">ВЫКЛЮЧИТЬ</button></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

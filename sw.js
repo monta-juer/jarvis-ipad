@@ -1,6 +1,7 @@
-// Кэш страницы: после первого открытия она запускается и без интернета.
-var CACHE = 'jarvis-standalone-v1';
-var SHELL = ['./', 'index.html', 'app.js', 'app.css', 'icon.png'];
+// Кэш оболочки панели: страница открывается и без компьютера (по https).
+var CACHE = 'jarvis-shell-v1';
+var SHELL = ['./', 'app.js', 'app.css', 'icon.png'];
+var ROOT = new URL('./', self.location.href).pathname;
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
 });
@@ -11,12 +12,16 @@ self.addEventListener('activate', function (e) {
 });
 self.addEventListener('fetch', function (e) {
   var req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  var url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.indexOf('/api/') >= 0) return;
+  var nav = req.mode === 'navigate';
+  if (nav && url.pathname !== ROOT) return;
+  var key = nav ? ROOT : req.url;
   e.respondWith(caches.open(CACHE).then(function (c) {
-    return c.match(req, { ignoreSearch: true }).then(function (hit) {
-      var net = fetch(req).then(function (r) { if (r && r.ok) c.put(req, r.clone()); return r; }).catch(function () { return null; });
+    return c.match(key).then(function (hit) {
+      var net = fetch(req).then(function (r) { if (r && r.ok) c.put(key, r.clone()); return r; }).catch(function () { return null; });
       e.waitUntil(net);
-      return hit || net.then(function (r) { return r || new Response('Нет сети', { status: 503 }); });
+      return hit || net.then(function (r) { return r || new Response('Компьютер не в сети', { status: 503 }); });
     });
   }));
 });
