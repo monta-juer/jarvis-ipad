@@ -710,6 +710,7 @@
       var p = ttsEl.play();
       if (p && p.catch) p.catch(function () { ttsUnlocked = false; });
     } catch (e) { ttsUnlocked = false; }
+    try { if (window.speechSynthesis && window.SpeechSynthesisUtterance) { var u0 = new SpeechSynthesisUtterance(''); u0.volume = 0; window.speechSynthesis.speak(u0); } } catch (e) {}
   }
   ['touchend', 'click'].forEach(function (ev) { document.addEventListener(ev, unlockAudio, true); });
   function stopSpeech() {
@@ -736,41 +737,77 @@
       return URL.createObjectURL(new Blob([buf], { type: 'audio/mpeg' }));
     }).catch(function () { return null; });
   }
+  // Играет один кусок. true = прозвучал, false = не получилось (нет звука, ошибка, остановили).
   function playOne(url, token) {
     return new Promise(function (resolve) {
-      if (token !== speakToken) { try { URL.revokeObjectURL(url); } catch (e) {} return resolve(); }
+      if (token !== speakToken) { try { URL.revokeObjectURL(url); } catch (e) {} return resolve(true); }
       var done = false, guard = null;
-      function fin() {
+      function fin(ok) {
         if (done) return;
         done = true; clearTimeout(guard);
         ttsEl.onended = ttsEl.onerror = null;
         if (curFin === fin) curFin = null;
         try { URL.revokeObjectURL(url); } catch (e) {}
-        resolve();
+        resolve(ok === true);
       }
       curFin = fin;
-      ttsEl.onended = fin; ttsEl.onerror = fin;
-      guard = setTimeout(fin, 90000);
+      ttsEl.onended = function () { fin(true); }; ttsEl.onerror = function () { fin(false); };
+      guard = setTimeout(function () { fin(false); }, 90000);
       ttsEl.src = url;
       var p = ttsEl.play();
-      if (p && p.catch) p.catch(function () { toast('Телефон не дал включить звук: нажмите на экран и повторите. Проверьте переключатель «Без звука».', 5000); fin(); });
+      if (p && p.catch) p.catch(function () { fin(false); });
     });
-  }  function speak(text) {
+  }
+  // Запасной голос: речь самого iPad/телефона, если ПК не отвечает или звук из сети не запустился.
+  function speakLocal(text) {
+    return new Promise(function (resolve) {
+      try {
+        var s = window.speechSynthesis;
+        if (!s || !window.SpeechSynthesisUtterance) return resolve(false);
+        var vs = s.getVoices(), v = null, i;
+        for (i = 0; i < vs.length; i++) if (/^ru/i.test(vs[i].lang)) { v = vs[i]; break; }
+        var u = new SpeechSynthesisUtterance(text);
+        u.lang = 'ru-RU';
+        if (v) u.voice = v;
+        var done = false;
+        function fin(ok) { if (done) return; done = true; if (curFin === fin2) curFin = null; resolve(ok); }
+        function fin2() { try { s.cancel(); } catch (e) {} fin(false); }
+        curFin = fin2;
+        u.onend = function () { fin(true); }; u.onerror = function () { fin(false); };
+        s.speak(u);
+      } catch (e) { resolve(false); }
+    });
+  }
+  function speak(text) {
     var token = ++speakToken;
     var parts = splitSentences(text);
     var jobs = parts.map(fetchSpeech);
+    var good = 0, bad = 0;
     local.speak = true; refreshCore();
     var chain = Promise.resolve();
     jobs.forEach(function (j, i) {
-      chain = chain.then(function () { return j; }).then(function (x) {
+      chain = chain.then(function () { return j; }).then(function (url) {
         if (token !== speakToken) return;
-        if (!x) return;
-        return playOne(x, token).then(function () { return new Promise(function (r) { setTimeout(r, 90); }); });
+        // Не пришло с ПК: просим ещё раз; не вышло или не заиграло: говорим голосом самого устройства.
+        var got = url ? Promise.resolve(url) : fetchSpeech(parts[i]);
+        return got.then(function (u) {
+          if (token !== speakToken) return true;
+          return u ? playOne(u, token) : false;
+        }).then(function (ok) {
+          if (token !== speakToken) return true;
+          return ok ? true : speakLocal(parts[i]);
+        }).then(function (ok) {
+          if (ok) good++; else bad++;
+          return new Promise(function (r) { setTimeout(r, 90); });
+        });
       });
     });
-    chain.then(function () { if (token === speakToken) { local.speak = false; refreshCore(); } });
+    chain.then(function () {
+      if (token !== speakToken) return;
+      local.speak = false; refreshCore();
+      if (bad && !good) toast('Голос не заиграл. Проверьте звук и переключатель «Без звука», нажмите на экран и повторите. Ответ выше текстом.', 6000);
+    });
   }
-
   var voiceOn = true;
   try { voiceOn = localStorage.getItem('jvoice') !== '0'; } catch (e) {}
   function renderVoice() { $('b-voice').className = 'ico' + (voiceOn ? '' : ' mute'); }
