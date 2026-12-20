@@ -348,12 +348,16 @@
       $('dot').className = 'dot ok';
       $('conn').textContent = s.secure ? 'СВЯЗЬ · HTTPS' : 'СВЯЗЬ';
       lsSet('jaccent', accent);
+      if (s.say) {
+        if (lastSayN === null) lastSayN = s.say.n;
+        else if (s.say.n !== lastSayN) { lastSayN = s.say.n; if (asked && voiceOn && s.say.text && !fillerP) speak(s.say.text, true); }
+      }
       renderModes(s.modes);
       if (!loadedExtra) { loadedExtra = true; rates(); loadTasks(); }
       refreshCore();
       if (s.rev !== rev) { rev = s.rev; loadDialog(); }
       else maybeSpeak();
-      pollTimer = setTimeout(poll, s.busy ? 900 : 1500);
+      pollTimer = setTimeout(poll, s.busy ? 500 : 1500);
     }).catch(function () {
       online = false;
       loadedExtra = false;
@@ -713,7 +717,9 @@
     try { if (window.speechSynthesis && window.SpeechSynthesisUtterance) { var u0 = new SpeechSynthesisUtterance(''); u0.volume = 0; window.speechSynthesis.speak(u0); } } catch (e) {}
   }
   ['touchend', 'click'].forEach(function (ev) { document.addEventListener(ev, unlockAudio, true); });
+  var stopEpoch = 0, fillerP = null, lastSayN = null;
   function stopSpeech() {
+    stopEpoch++; fillerP = null;
     speakToken++;
     try { ttsEl.pause(); ttsEl.removeAttribute('src'); } catch (e) {}
     try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
@@ -780,7 +786,19 @@
       } catch (e) { resolve(false); }
     });
   }
-  function speak(text) {
+  // Фраза-отклик играет сразу, итоговый ответ ждёт, пока она договорит (и отменяется, если нажали стоп).
+  function speak(text, isFiller) {
+    var epoch = stopEpoch;
+    if (isFiller) {
+      var fp = runSpeak(text);
+      fillerP = fp;
+      fp.then(function () { if (fillerP === fp) fillerP = null; });
+      return fp;
+    }
+    var wait = fillerP || Promise.resolve();
+    return wait.then(function () { if (epoch === stopEpoch) return runSpeak(text); });
+  }
+  function runSpeak(text) {
     var token = ++speakToken;
     var parts = splitSentences(text);
     var jobs = parts.map(fetchSpeech);
@@ -804,7 +822,7 @@
         });
       });
     });
-    chain.then(function () {
+    return chain.then(function () {
       if (token !== speakToken) return;
       local.speak = false; refreshCore();
       if (bad && !good) toast('Голос не заиграл. Проверьте звук и переключатель «Без звука», нажмите на экран и повторите. Ответ выше текстом.', 6000);
