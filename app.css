@@ -572,9 +572,13 @@ textarea#text { -webkit-user-select: text; user-select: text; font: inherit; col
 .pbtns button,.pbtns a{background:#f2d600;color:#111;border:0;border-radius:9px;padding:8px 12px;font:600 13px Segoe UI,Arial,sans-serif;text-decoration:none;cursor:pointer}
 
 /* Полосы дедлайна: тонкие, аккуратные, внутри ячейки */
-.cd .bars { left: -1px; right: -1px; top: 29px; bottom: auto; }
+.cd .bars { left: -3px; right: -3px; top: 29px; bottom: auto; }
 .bar { height: 3px; margin-bottom: 3px; opacity: .9; }
 .bar.s { margin-left: 14px; border-top-left-radius: 3px; border-bottom-left-radius: 3px; }
 .bar.e { margin-right: 14px; border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
 .bar.s.e { margin-left: 14px; margin-right: 14px; }
 .bar.dim { opacity: .15; } .bar.cur { height: 4px; margin-bottom: 2px; opacity: 1; }
+
+.cd.today { border-color: transparent; }
+.cd.today .dn { color: var(--a); font-weight: bold; }
+.cd.sel.today .dn { color: #0e0e11; }
