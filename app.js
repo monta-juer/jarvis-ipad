@@ -1038,6 +1038,20 @@
       f.srcdoc = p.html || '';
       return f;
     }
+    if (p.type === 'places') {
+      var pbox = el('div', 'places');
+      (p.items || []).forEach(function (it, i) {
+        var row = el('div', 'place');
+        row.appendChild(el('div', 'pname', (i + 1) + '. ' + it.name));
+        var bs = el('div', 'pbtns');
+        [['2ГИС', it.gis], ['Google', it.google], ['Маршрут от дома', it.route]].forEach(function (x) {
+          if (x[1]) bs.appendChild(openLink(x[1], x[0]));
+        });
+        row.appendChild(bs);
+        pbox.appendChild(row);
+      });
+      return pbox;
+    }
     if (p.type === 'table') {
       var wrap = el('div', 'tbl');
       var t = document.createElement('table');
