@@ -1735,7 +1735,9 @@
     sendText(t);
   }
   $('send').onclick = submitText;
-  $('text').onkeydown = function (e) { if (e.keyCode === 13) submitText(); };
+  function growText() { var t = $('text'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 120) + 'px'; }
+  $('text').oninput = growText;
+  $('text').onkeydown = function (e) { if (e.keyCode === 13 && !e.shiftKey) { e.preventDefault(); submitText(); setTimeout(growText, 0); } };
 
   $('mic').onclick = function () {
     lastTouch = Date.now();
