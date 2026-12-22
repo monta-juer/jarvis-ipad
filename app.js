@@ -516,6 +516,17 @@
     row.onclick = function (e) { e.stopPropagation(); openSec('tasks'); openTask(t.id); };
     return row;
   }
+  // план на будущий день: ежедневные задачи видны каждый день, отметить можно только в сам день
+  function planRow(t) {
+    var row = el('div', 'task hist plan');
+    if (!t.daily && t.due) { var sw = el('i', 'sw', ''); sw.style.background = colorOf(t); row.appendChild(sw); }
+    row.appendChild(el('span', 'cb', ''));
+    var tx = el('span', 'tx', t.text); if (t.desc) tx.appendChild(el('small', 'tdesc', t.desc.slice(0, 80)));
+    row.appendChild(tx);
+    var ch = el('span', 'chip', dueLabel(t)); if (ch.textContent) row.appendChild(ch);
+    row.onclick = function (e) { e.stopPropagation(); openTask(t.id); };
+    return row;
+  }
   function renderReport(box, day, v) {
     var made = v.filter(function (t) { return doneOn(t, day); });
     var missed = v.filter(function (t) {
@@ -546,9 +557,9 @@
       var all = el('button', '', 'ВСЕ ЗАДАЧИ'); all.onclick = function () { selDay = ''; $('tf-date').value = ''; renderTasks(); };
       hd.appendChild(all); box.appendChild(hd);
       if (selDay < td) { renderReport(box, selDay, v); return; }
-      var dl =v.filter(function (t) { return covers(t, selDay) || (t.daily && selDay === td); }).sort(bySoon);
+      var dl = v.filter(function (t) { return covers(t, selDay) || t.daily; }).sort(bySoon);
       if (!dl.length) box.appendChild(el('div', 'empty', 'На этот день задач нет'));
-      dl.forEach(function (t) { box.appendChild(taskRow(t)); });
+      dl.forEach(function (t) { box.appendChild(selDay === td ? taskRow(t) : planRow(t)); });
       return;
     }
     var un = v.filter(function (t) { return !isDone(t); }).sort(bySoon);

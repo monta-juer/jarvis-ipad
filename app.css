@@ -596,3 +596,9 @@ textarea#text { -webkit-user-select: text; user-select: text; font: inherit; col
 .task.hist.miss .cb { border-color: #ff6b6b; color: #ff6b6b; }
 .task.hist.miss .tx { color: #ff8a8a; }
 .task.hist.done .tx { text-decoration: none; color: inherit; }
+
+/* выбранный день: жёлтый кружок вместо квадрата */
+.cd.sel, .cd.sel.today { background: transparent; color: inherit; border-color: transparent; }
+.cd.sel .dn { width: 28px; height: 28px; line-height: 28px; margin: -4px auto 0; border-radius: 50%; background: var(--a); color: #0e0e11; font-weight: bold; }
+.cd.sel .dc { background: rgba(56,214,107,.18); color: #38d66b; top: 0; }
+.cd .dc { top: 0; right: 3px; }
