@@ -1594,7 +1594,19 @@
   var noSearch = false;
   var HOME = lsGet('jhome') || '';
   var dstages = [];
+  function geocodeGis(q) {
+    var base = 'https://catalog.api.2gis.com/3.0/items';
+    function pick(j) { var it = j && j.result && j.result.items && j.result.items[0]; return it && it.point ? { lat: it.point.lat, lon: it.point.lon, label: String(it.full_name || it.address_name || it.name || q).split(',').slice(0, 2).join(',').replace(/^\s+|\s+$/g, '') } : null; }
+    return fetch(base + '/geocode?fields=items.point&q=' + encodeURIComponent(q) + '&key=' + encodeURIComponent(KEYS.d)).then(function (r) { return r.json(); }).then(function (j) {
+      var p = pick(j); if (p) return p;
+      return fetch(base + '?type=branch,building&fields=items.point&page_size=1&q=' + encodeURIComponent(q) + '&key=' + encodeURIComponent(KEYS.d)).then(function (r) { return r.json(); }).then(function (j2) { var p2 = pick(j2); if (!p2) throw new Error('нет в 2ГИС'); return p2; });
+    });
+  }
   function geocode(q) {
+    if (KEYS.d) return geocodeGis(q).catch(function () { return geocodeOsm(q); });
+    return geocodeOsm(q);
+  }
+  function geocodeOsm(q) {
     return fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=ru&q=' + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(function (a) {
       if (!a || !a.length) throw new Error('не нашёл место: ' + q);
       return { lat: parseFloat(a[0].lat), lon: parseFloat(a[0].lon), label: String(a[0].display_name || q).split(',').slice(0, 2).join(',').replace(/^\s+|\s+$/g, '') };
@@ -1605,10 +1617,21 @@
     if (!fromQ) return Promise.reject(new Error('не знаю, откуда ехать: назовите адрес отправления'));
     return Promise.all([geocode(fromQ), geocode(toQ)]).then(function (pts) {
       var a = pts[0], b = pts[1];
-      return fetch('https://router.project-osrm.org/route/v1/driving/' + a.lon + ',' + a.lat + ';' + b.lon + ',' + b.lat + '?overview=full&geometries=geojson').then(function (r) { return r.json(); }).then(function (j) {
-        if (!j.routes || !j.routes.length) throw new Error('маршрут не построился');
-        var rt = j.routes[0], km = Math.round(rt.distance / 100) / 10, min = Math.round(rt.duration / 60);
-        var line = rt.geometry.coordinates.map(function (c) { return [c[1], c[0]]; });
+      function viaGis() {
+        return fetch('https://routing.api.2gis.com/get_dist_matrix?version=2.0&key=' + encodeURIComponent(KEYS.d), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ points: [{ lon: a.lon, lat: a.lat }, { lon: b.lon, lat: b.lat }], sources: [0], targets: [1], transport: 'driving' }) }).then(function (r) { return r.json(); }).then(function (j) {
+          var x = j && j.routes && j.routes[0];
+          if (!x || x.status !== 'OK') throw new Error('нет маршрута в 2ГИС');
+          return { distance: x.distance, duration: x.duration };
+        });
+      }
+      function viaOsrm() {
+        return fetch('https://router.project-osrm.org/route/v1/driving/' + a.lon + ',' + a.lat + ';' + b.lon + ',' + b.lat + '?overview=false').then(function (r) { return r.json(); }).then(function (j) {
+          if (!j.routes || !j.routes.length) throw new Error('маршрут не построился');
+          return { distance: j.routes[0].distance, duration: j.routes[0].duration };
+        });
+      }
+      return (KEYS.d ? viaGis().catch(viaOsrm) : viaOsrm()).then(function (rt) {
+        var km = Math.round(rt.distance / 100) / 10, min = Math.round(rt.duration / 60);
         dstages.push({ type: 'url', title: 'Маршрут: ' + b.label, url: 'https://2gis.kz/almaty/directions/points/' + a.lon + '%2C' + a.lat + '%7C' + b.lon + '%2C' + b.lat });
         loadStages(dstages.slice(), false);
         return 'Маршрут открыт на экране в 2ГИС: ' + a.label + ' → ' + b.label + '. Точное время и расстояние с учётом пробок видны в самом 2ГИС. Для справки, без пробок по дорогам примерно ' + km + ' км и ' + min + ' минут, но выбери вариант по карте 2ГИС, он может отличаться.';
@@ -1763,13 +1786,15 @@
   }
   // окно настроек
   function cfgStatus() {
-    $('cfg-st').textContent = 'Ответы без ноутбука: ' + (hasDirect() ? 'включены' : 'нужен ключ Anthropic') + '. Слушать без ноутбука: ' + (KEYS.g ? 'включено' : 'нужен ключ Groq (по желанию)') + '. Говорить без ноутбука: ' + (KEYS.e ? 'включено' : 'нужен ключ ElevenLabs (по желанию, иначе только текст)') + '.';
+    $('cfg-st').textContent = 'Адреса и расстояния: ' + (KEYS.d ? 'через 2ГИС' : 'нужен ключ 2ГИС (по желанию, иначе менее точно)') + '. Ответы без ноутбука: ' + (hasDirect() ? 'включены' : 'нужен ключ Anthropic') + '. Слушать без ноутбука: ' + (KEYS.g ? 'включено' : 'нужен ключ Groq (по желанию)') + '. Говорить без ноутбука: ' + (KEYS.e ? 'включено' : 'нужен ключ ElevenLabs (по желанию, иначе только текст)') + '.';
   }
-  $('b-cfg').onclick = function () { $('cfg-ak').value = ''; $('cfg-gk').value = ''; $('cfg-ek').value = ''; $('cfg-vid').value = KEYS.vid || ''; $('cfg-ek').placeholder = KEYS.e ? 'ключ сохранён (введите новый, чтобы заменить)' : 'не задан'; $('cfg-ak').placeholder = KEYS.a ? 'ключ сохранён (введите новый, чтобы заменить)' : 'не задан'; $('cfg-gk').placeholder = KEYS.g ? 'ключ сохранён (введите новый, чтобы заменить)' : 'не задан'; cfgStatus(); $('cfg').className = 'on'; };
+  $('b-cfg').onclick = function () { $('cfg-dk').value = ''; $('cfg-dk').placeholder = KEYS.d ? 'ключ сохранён (введите новый, чтобы заменить)' : 'не задан'; $('cfg-ak').value = ''; $('cfg-gk').value = ''; $('cfg-ek').value = ''; $('cfg-vid').value = KEYS.vid || ''; $('cfg-ek').placeholder = KEYS.e ? 'ключ сохранён (введите новый, чтобы заменить)' : 'не задан'; $('cfg-ak').placeholder = KEYS.a ? 'ключ сохранён (введите новый, чтобы заменить)' : 'не задан'; $('cfg-gk').placeholder = KEYS.g ? 'ключ сохранён (введите новый, чтобы заменить)' : 'не задан'; cfgStatus(); $('cfg').className = 'on'; };
   $('cfg-x').onclick = function () { $('cfg').className = ''; };
   $('cfg-save').onclick = function () {
     var a = $('cfg-ak').value.replace(/\s+/g, ''), g = $('cfg-gk').value.replace(/\s+/g, ''), e = $('cfg-ek').value.replace(/\s+/g, '');
-    if (a) KEYS.a = a; if (g) KEYS.g = g; if (e) KEYS.e = e;
+    var dk = $('cfg-dk').value.replace(/\s+/g, '');
+    if (a) KEYS.a = a; if (g) KEYS.g = g; if (e) KEYS.e = e; if (dk) KEYS.d = dk;
+    $('cfg-dk').value = '';
     $('cfg-ek').value = '';
     var vv = $('cfg-vid').value.replace(/[^A-Za-z0-9]/g, '');
     if (vv) KEYS.vid = vv; else delete KEYS.vid;
@@ -1777,7 +1802,7 @@
     $('cfg-ak').value = ''; $('cfg-gk').value = '';
     cfgStatus(); toast('Сохранено на этом устройстве', 2500);
   };
-  $('cfg-clear').onclick = function () { KEYS = {}; $('cfg-ek').placeholder = 'не задан'; lsSet('jkeys', '{}'); $('cfg-ak').placeholder = 'не задан'; $('cfg-gk').placeholder = 'не задан'; cfgStatus(); toast('Ключи удалены', 2500); };
+  $('cfg-clear').onclick = function () { KEYS = {}; $('cfg-dk').placeholder = 'не задан'; $('cfg-ek').placeholder = 'не задан'; lsSet('jkeys', '{}'); $('cfg-ak').placeholder = 'не задан'; $('cfg-gk').placeholder = 'не задан'; cfgStatus(); toast('Ключи удалены', 2500); };
   function sendText(text) {
     if (!online && hasDirect()) { directAsk(text); return; }
     if (!online) { if (!offlineCmd(text)) { offAdd(text, 'Без связи с ПК не разобрать. Сохранил и передам Джарвису, когда ПК будет в сети.', 'queued'); toast('Сохранил. Джарвис выполнит, когда ПК будет в сети.', 4500); } return; }

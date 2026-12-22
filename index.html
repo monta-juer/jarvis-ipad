@@ -9,7 +9,7 @@
 <meta name="format-detection" content="telephone=no">
 <title>JARVIS Touch</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="app.css?v=6">
+<link rel="stylesheet" href="app.css?v=7">
 </head>
 <body class="amb">
 <canvas id="stars"></canvas>
@@ -76,13 +76,15 @@
 
 <div id="cfg"><div class="cbox">
   <h3>Настройки</h3>
-  <p class="cnote">Режим без ноутбука: Джарвис отвечает прямо с этого устройства. Ключи хранятся только здесь, на ноутбук и в интернет они не отправляются, кроме самих сервисов Anthropic и Groq.</p>
+  <p class="cnote">Режим без ноутбука: Джарвис отвечает прямо с этого устройства. Ключи хранятся только здесь, на ноутбук и в интернет они не отправляются, кроме самих сервисов Anthropic, Groq, ElevenLabs и 2ГИС.</p>
   <label for="cfg-ak">Ключ Anthropic (ответы)</label>
   <input id="cfg-ak" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" placeholder="не задан">
   <label for="cfg-gk">Ключ Groq (голос в текст)</label>
   <input id="cfg-gk" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" placeholder="не задан">
   <label for="cfg-ek">Ключ ElevenLabs (голос без ноутбука)</label>
   <input id="cfg-ek" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" placeholder="не задан">
+  <label for="cfg-dk">Ключ 2ГИС (точные адреса и расстояния)</label>
+  <input id="cfg-dk" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" placeholder="не задан">
   <label for="cfg-vid">Номер голоса ElevenLabs (по желанию)</label>
   <input id="cfg-vid" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" placeholder="пусто: стандартный голос">
   <div id="cfg-st" class="cnote"></div>
@@ -172,6 +174,6 @@
 <div id="toast"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
