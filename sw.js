@@ -1,6 +1,6 @@
-// Кэш оболочки панели: страница открывается и без компьютера (по https).
-var CACHE = 'jarvis-shell-v4';
-var SHELL = ['./', 'app.js?v=4', 'app.css?v=4', 'lib/leaflet.js', 'lib/leaflet.css', 'icon.png'];
+﻿// Кэш оболочки панели: страница открывается и без компьютера (по https).
+var CACHE = 'jarvis-shell-v5';
+var SHELL = ['./', 'app.js?v=5', 'app.css?v=5', 'lib/leaflet.js', 'lib/leaflet.css', 'icon.png'];
 var ROOT = new URL('./', self.location.href).pathname;
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));

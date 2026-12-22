@@ -336,7 +336,21 @@
     if (t.start && !t.due) t.due = t.start;
     if (t.start && t.due && t.start > t.due) { var x = t.start; t.start = t.due; t.due = x; }
     if (t.start === t.due) t.start = '';
+    var lg = {}; (Array.isArray(t.log) ? t.log : []).forEach(function (s) { if (/^\d{4}-\d{2}-\d{2}$/.test(s)) lg[s] = 1; });
+    if (!Object.keys(lg).length && t.done && !t.daily && t.u > 0) lg[ymd(new Date(t.u))] = 1;
+    t.log = Object.keys(lg).sort().slice(-400);
     return t;
+  }
+  // журнал выполнения: в какие дни задача была отмечена сделанной
+  function setLog(t, day, on) {
+    t.log = (t.log || []).filter(function (d) { return d !== day; });
+    if (on) { t.log.push(day); t.log.sort(); }
+  }
+  function doneOn(t, day) { return (t.log || []).indexOf(day) >= 0; }
+  function createdDay(t) {
+    var m = /^t(\d{12,})/.exec(String(t.id));
+    if (m) return ymd(new Date(+m[1]));
+    return t.u > 0 ? ymd(new Date(t.u)) : '';
   }
   tasks = tasks.map(normTask);
   function cacheTasks() { lsSet('jtasks', JSON.stringify(tasks)); }
@@ -374,7 +388,9 @@
     apiJson('GET', '/api/tasks').then(function (l) { tasks = l.map(normTask); cacheTasks(); renderTasks(); }, function () {});
   }
   function toggleTask(t) {
-    if (t.daily) t.doneDay = isDone(t) ? '' : today(); else t.done = !t.done;
+    var was = isDone(t);
+    if (t.daily) t.doneDay = was ? '' : today(); else t.done = !t.done;
+    setLog(t, today(), !was);
     t.u = Date.now(); renderTasks(); saveTasks();
   }
   function removeTask(t) { t.del = true; t.u = Date.now(); if (openId === t.id) closeTask(); renderTasks(); saveTasks(); }
@@ -446,7 +462,8 @@
     var wd = el('div', 'calwd');
     ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'].forEach(function (n) { wd.appendChild(el('span', '', n)); });
     cal.appendChild(wd);
-    var sp = spans();
+    var sp = spans(), doneCnt = {};
+    vis().forEach(function (t) { (t.log || []).forEach(function (k) { doneCnt[k] = (doneCnt[k] || 0) + 1; }); });
     var first = new Date(calY, calM, 1), lead = (first.getDay() + 6) % 7, days = new Date(calY, calM + 1, 0).getDate(), td = today();
     var d = 1 - lead;
     for (var w = 0; w < 6; w++) {
@@ -457,6 +474,7 @@
         if (d >= 1 && d <= days) {
           var key = calY + '-' + pad(calM + 1) + '-' + pad(d);
           cell.appendChild(el('span', 'dn', String(d)));
+          if (doneCnt[key]) cell.appendChild(el('b', 'dc', String(doneCnt[key])));
           var bars = el('div', 'bars'), lanes = [null, null, null];
           sp.forEach(function (o) { if (o.lane < 3 && o.s <= key && key <= o.e) lanes[o.lane] = o; });
           lanes.forEach(function (o) {
@@ -481,11 +499,42 @@
       var lg = el('div', 'callegend', openId ? '' : 'Полоса — период задачи, до даты дедлайна');
       if (lg.textContent) cal.appendChild(lg);
     }
+    if (!openId && Object.keys(doneCnt).length) cal.appendChild(el('div', 'callegend', 'Зелёное число — сколько задач сделано в этот день'));
   }
   function group(box, title, list, cls) {
     if (!list.length) return;
     box.appendChild(el('h5', cls || '', title + ' · ' + list.length));
     list.forEach(function (t) { box.appendChild(taskRow(t)); });
+  }
+  // Отчёт за прошедший день: что сделано, что нет
+  function histRow(t, ok) {
+    var row = el('div', 'task hist' + (ok ? ' done' : ' miss'));
+    row.appendChild(el('span', 'cb', ok ? '✓' : '✕'));
+    var tx = el('span', 'tx', t.text); if (t.desc) tx.appendChild(el('small', 'tdesc', t.desc.slice(0, 80)));
+    row.appendChild(tx);
+    var ch = el('span', 'chip', t.daily ? 'каждый день' : ''); if (ch.textContent) row.appendChild(ch);
+    row.onclick = function (e) { e.stopPropagation(); openSec('tasks'); openTask(t.id); };
+    return row;
+  }
+  function renderReport(box, day, v) {
+    var made = v.filter(function (t) { return doneOn(t, day); });
+    var missed = v.filter(function (t) {
+      if (doneOn(t, day)) return false;
+      if (t.daily) { var c = createdDay(t); return !!c && c <= day; }
+      if (!covers(t, day)) return false;
+      var firstDone = (t.log || [])[0];
+      return !(firstDone && firstDone < day);
+    });
+    var total = made.length + missed.length;
+    if (!total) { box.appendChild(el('div', 'empty', 'В этот день задач не было')); return; }
+    var pct = Math.round(made.length * 100 / total);
+    var sum = el('div', 'daysum');
+    sum.appendChild(el('span', 'ds-n', made.length + ' из ' + total));
+    var bar = el('i', 'ds-bar'); var fill = el('b', '', ''); fill.style.width = pct + '%'; bar.appendChild(fill); sum.appendChild(bar);
+    sum.appendChild(el('span', 'ds-p', pct + '%'));
+    box.appendChild(sum);
+    if (made.length) { box.appendChild(el('h5', '', 'Сделано · ' + made.length)); made.forEach(function (t) { box.appendChild(histRow(t, true)); }); }
+    if (missed.length) { box.appendChild(el('h5', 'late', 'Не сделано · ' + missed.length)); missed.forEach(function (t) { box.appendChild(histRow(t, false)); }); }
   }
   function covers(t, day) { return !t.daily && t.due && sStart(t) <= day && day <= t.due; }
   function renderTaskList() {
@@ -496,7 +545,8 @@
       var hd = el('div', 'dayhead', DFULL[d.getDay()] + ', ' + d.getDate() + ' ' + MG[d.getMonth()]);
       var all = el('button', '', 'ВСЕ ЗАДАЧИ'); all.onclick = function () { selDay = ''; $('tf-date').value = ''; renderTasks(); };
       hd.appendChild(all); box.appendChild(hd);
-      var dl = v.filter(function (t) { return covers(t, selDay) || (t.daily && selDay === td); }).sort(bySoon);
+      if (selDay < td) { renderReport(box, selDay, v); return; }
+      var dl =v.filter(function (t) { return covers(t, selDay) || (t.daily && selDay === td); }).sort(bySoon);
       if (!dl.length) box.appendChild(el('div', 'empty', 'На этот день задач нет'));
       dl.forEach(function (t) { box.appendChild(taskRow(t)); });
       return;
@@ -1575,7 +1625,7 @@
       var f = findTask(i.text);
       if (!f) return 'Такой задачи нет';
       f.u = Date.now();
-      if (name === 'delete_task') f.del = true; else if (f.daily) f.doneDay = today(); else f.done = true;
+      if (name === 'delete_task') f.del = true; else { if (f.daily) f.doneDay = today(); else f.done = true; setLog(f, today(), true); }
       renderTasks(); saveTasks();
       return (name === 'delete_task' ? 'Удалена: ' : 'Выполнена: ') + f.text;
     }

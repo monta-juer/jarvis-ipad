@@ -582,3 +582,17 @@ textarea#text { -webkit-user-select: text; user-select: text; font: inherit; col
 .cd.today { border-color: transparent; }
 .cd.today .dn { color: var(--a); font-weight: bold; }
 .cd.sel.today .dn { color: #0e0e11; }
+
+/* отчёт «сделано / не сделано» */
+.cd .dc { position: absolute; top: 3px; right: 4px; font-size: 9px; line-height: 11px; min-width: 11px; padding: 0 2px; border-radius: 6px; background: rgba(56,214,107,.18); color: #38d66b; font-weight: bold; }
+.cd.sel .dc { background: rgba(14,14,17,.25); color: #0e0e11; }
+.daysum { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin: 4px 0 6px; font-size: 13px; }
+.daysum .ds-n { margin-right: 12px; }
+.daysum .ds-bar { -webkit-flex: 1; flex: 1; height: 4px; background: rgba(255,255,255,.08); border-radius: 2px; overflow: hidden; display: block; }
+.daysum .ds-bar b { display: block; height: 4px; background: #38d66b; }
+.daysum .ds-p { margin-left: 12px; color: #38d66b; font-size: 12px; }
+.task.hist { cursor: pointer; }
+.task.hist.done .cb { background: #38d66b; border-color: #38d66b; }
+.task.hist.miss .cb { border-color: #ff6b6b; color: #ff6b6b; }
+.task.hist.miss .tx { color: #ff8a8a; }
+.task.hist.done .tx { text-decoration: none; color: inherit; }
